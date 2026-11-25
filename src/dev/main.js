@@ -66,6 +66,8 @@ function setSignup(on) {
   $('auth-msg').textContent = ''
 }
 $('auth-switch').addEventListener('click', () => setSignup(!signingUp))
+// Sign-up closes after the first developer: then the link is not shown.
+fetch('/api/dev-signup').then((r) => (r.ok ? r.json() : null)).then((state) => { if (state && !state.open) $('auth-switch').hidden = true }).catch(() => {})
 $('auth-form').addEventListener('submit', async (event) => {
   event.preventDefault()
   const username = $('username').value.trim().toLowerCase()
@@ -176,6 +178,15 @@ async function loadQueue() {
   topUp()
   await saveQueue()
 }
+// Status line under the stream: a short message and at most one action.
+let statusHold = 0
+function setStatus(text, actionLabel = '', action = null) {
+  $('queue-status').textContent = text
+  const button = $('status-action')
+  button.hidden = !action
+  button.textContent = actionLabel
+  button.onclick = action
+}
 async function saveQueue() {
   const { error } = await supabase.from('dev_state').upsert({ key: 'akis', value: queue, updated_at: new Date().toISOString() }, { onConflict: 'user_id,key' })
   $('queue-status').dataset.error = error ? '1' : ''
@@ -183,7 +194,8 @@ async function saveQueue() {
 function showQueue() {
   const entry = queue?.queue[0]
   const failed = $('queue-status').dataset.error === '1'
-  $('queue-status').textContent = failed ? 'kaydedilemedi' : `${queue?.healthy.length ?? 0} sağlıklı · ${queue?.flags.length ?? 0} işaretli`
+  if (failed) setStatus('kaydedilemedi', 'yeniden dene', async () => { await saveQueue(); showQueue() })
+  else if (!statusHold) setStatus(`${queue?.healthy.length ?? 0} sağlıklı · ${queue?.flags.length ?? 0} işaretli`)
   $('next').disabled = !entry
   $('mark').disabled = !entry
   $('back').disabled = !queue?.seen.length
@@ -225,6 +237,20 @@ async function mark() {
   explorer.noteFlag(seed)
   await supabase.from('dev_notes').insert({ screen: 'baloncuk-akisi', body: `işaret: ${reason || '(neden yazılmadı)'}`, context: { seed, flag: true, age: snap ? Math.round(snap.ageSeconds) : null } })
   await next(false)
+  // A few seconds to take the mark back (a mis-tap should cost nothing).
+  clearTimeout(statusHold)
+  setStatus('işaretlendi', 'geri al', () => undoMark(seed))
+  statusHold = setTimeout(() => { statusHold = 0; showQueue() }, 6000)
+}
+async function undoMark(seed) {
+  clearTimeout(statusHold); statusHold = 0
+  const i = queue.flags.findLastIndex((f) => f.seed === seed)
+  if (i < 0) return
+  queue.flags.splice(i, 1)
+  explorer = createExplorer({ seen: queue.healthy, flags: queue.flags })
+  await back() // the marked bubble comes back on screen
+  // Notes are append-only: the take-back is recorded next to the mark.
+  await supabase.from('dev_notes').insert({ screen: 'baloncuk-akisi', body: 'işaret geri alındı', context: { seed, flag: false } })
 }
 $('reason-cancel').addEventListener('click', () => { $('reason').hidden = true })
 $('reason-save').addEventListener('click', mark)
@@ -293,7 +319,13 @@ function renderInfo() {
   tech.push(row('akış hızı', fmt(genome.flowSpeed, 3)))
   tech.push(row('nadir', rareNames(genome).join(', ') || 'yok'))
   tech.push(row('yaş', `${fmt(snap.ageSeconds)} sn`))
-  tech.push(row('kimlik', snap.seed))
+  const idRow = row('kimlik', snap.seed)
+  const copy = document.createElement('button')
+  copy.className = 'link'
+  copy.textContent = 'kopyala'
+  copy.onclick = async () => { try { await navigator.clipboard.writeText(snap.seed); copy.textContent = 'kopyalandı' } catch { copy.textContent = 'kopyalanamadı' } }
+  idRow.append(copy)
+  tech.push(idRow)
   $('info-tech').replaceChildren(...tech)
 
   const sorted = [...frames].sort((a, b) => a - b)

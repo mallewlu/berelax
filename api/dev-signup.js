@@ -35,11 +35,18 @@ export default async function handler(req, res) {
 let stage = 'başlangıç'
 async function signup(req, res) {
   stage = 'doğrulama'
-  if (req.method !== 'POST') return res.status(405).end()
+  if (req.method !== 'POST' && req.method !== 'GET') return res.status(405).end()
   const url = process.env.VITE_SUPABASE_URL || SUPABASE_URL
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   const invite = process.env.DEV_INVITE_CODE
-  if (!service || !invite) return res.status(503).json({ error: 'kayıt henüz ayarlanmadı' })
+  if (!service || !invite) return req.method === 'GET' ? res.status(200).json({ open: false }) : res.status(503).json({ error: 'kayıt henüz ayarlanmadı' })
+  // GET: is sign-up open? (the page hides "hesap oluştur" when it is not).
+  if (req.method === 'GET') {
+    const h = service.startsWith('eyJ') ? { apikey: service, Authorization: `Bearer ${service}`, 'Content-Type': 'application/json' } : { apikey: service, 'Content-Type': 'application/json' }
+    const r = await fetch(`${url}/rest/v1/rpc/dev_member_count`, { method: 'POST', headers: h, body: '{}' })
+    const members = r.ok ? Number(await r.json()) : 1
+    return res.status(200).json({ open: members === 0 || process.env.DEV_SIGNUP_OPEN === '1' })
+  }
   let body = req.body
   try { if (typeof body === 'string') body = JSON.parse(body) } catch { body = null }
   const username = String(body?.username ?? '').trim().toLowerCase()
