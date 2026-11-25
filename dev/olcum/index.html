@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>be relax · dev · ölçüm</title>
+<style>
+  html, body { margin: 0; background: #080808; color: #ddd8d0; font: 400 14px/1.45 -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif }
+  main { max-width: 980px; margin: 0 auto; padding: 22px 16px 60px }
+  h1 { font-size: 15px; font-weight: 500; margin: 0 0 14px }
+  h2 { font-size: 13px; font-weight: 500; margin: 26px 0 8px; color: #aaa6a0 }
+  nav { display: flex; gap: 22px; align-items: center; flex-wrap: wrap }
+  button, input { font: inherit; color: inherit; background: none; border: 0; min-height: 40px; cursor: pointer; padding: 0 }
+  input { width: 70px; border-bottom: 1px solid #494744; cursor: text }
+  button:disabled { opacity: .4; cursor: default }
+  #status { color: #aaa6a0; font-size: 12px; margin-top: 6px; min-height: 18px }
+  pre { white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, monospace; color: #ddd8d0; margin: 0 }
+  .pairs { display: flex; flex-wrap: wrap; gap: 14px }
+  .pair { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #aaa6a0 }
+  .pair div { display: flex; gap: 2px }
+  canvas.thumb { width: 96px; height: 96px; image-rendering: auto }
+  table { border-collapse: collapse; font-size: 12px }
+  td, th { padding: 2px 10px 2px 0; text-align: left; font-weight: 400 }
+  th { color: #aaa6a0 }
+  tr.dead td { color: #f0ece6 }
+  tr.dead td:first-child::after { content: ' ·' }
+</style>
+</head>
+<body>
+<main>
+  <h1>be relax · dev · ölçüm — baloncuk çeşitliliği (görüntüden)</h1>
+  <nav>
+    <label>adet <input id="n" type="number" min="20" max="2000" value="400"></label>
+    <button id="run">çeşitlilik ölç</button>
+    <button id="gen">ölü gen raporu</button>
+  </nav>
+  <p id="status" aria-live="polite"></p>
+  <h2>özet</h2>
+  <pre id="summary">—</pre>
+  <h2>en yakın çiftler</h2>
+  <div class="pairs" id="pairs"></div>
+  <h2>gen raporu</h2>
+  <div id="genes">—</div>
+</main>
+<script type="module" src="/src/dev/olcum.js"></script>
+</body>
+</html>
