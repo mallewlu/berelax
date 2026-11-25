@@ -314,7 +314,10 @@ function renderInfo() {
 
   const mean = thicknessAt(genome, snap.ageSeconds).meanNm
   const tech = familyWords(genome).map((w) => { const [k, ...v] = w.split(': '); return row(k, v.join(': ')) })
-  tech.push(row('evre', `${ageStage(mean)} · ${fmt(mean)} nm`))
+  // Stage colours are named in water-film terms: a denser film shows each
+  // colour on a thinner film (optical thickness n·d).
+  tech.push(row('evre', `${ageStage(mean * (genome.filmIor ?? 1.333) / 1.333)} · ${fmt(mean)} nm`))
+  tech.push(row('ışık · kırılma', `${genome.light ?? '—'} · n ${fmt(genome.filmIor ?? 1.333, 3)}`))
   tech.push(row('doğum kalınlığı', `${fmt(genome.birthNm)} nm`))
   tech.push(row('akış hızı', fmt(genome.flowSpeed, 3)))
   tech.push(row('nadir', rareNames(genome).join(', ') || 'yok'))

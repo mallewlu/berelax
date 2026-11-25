@@ -85,7 +85,26 @@ export const GENE_LEVELS = {
   vortexRadius: 7, vortexSpin: 7, vortexLatitude: 11, vortexLongitude: 7, pairing: 7,
   // order (calm stratified bands) <-> disorder (marbled turbulence); attached baby bubble
   order: 13, bud: 7,
+  // Added later (drawn after every gene above, so older genes of every seed
+  // stay as they were): the light it is seen in, the sugar in its mix and
+  // the life stage it is met at.
+  light: 13, stage: 11, sugar: 7,
 }
+
+// Variety levers (proposals until Lu approves each): every gene is always
+// drawn, a lever only decides whether it changes the bubble. Off gives the
+// earlier bubble of that seed. createGenome(seed, { levers: { light: false } }).
+export const LEVERS = Object.freeze({
+  light: true, // B1: the light's spectrum weights the film colour
+  lifeStage: true, // B2: some bubbles are met later in life (gold, straw, silver, black spots)
+  chemistry: true, // B3: glycerin and sugar set the film's refractive index; sugar slows drainage
+  harmony: true, // B5: harmony keeps more of each bubble's own genes (HARMONY vs HARMONY_BEFORE)
+  radius: true, // B6: wand-bubble sizes 1.5-4.5 cm instead of 1.75-3.25 cm (motion only)
+})
+
+// Refractive index of a water film; a denser liquid shows each interference
+// colour at a proportionally thinner film (kept equal to filmLut.js FILM_IOR).
+export const WATER_IOR = 1.333
 
 // Rare traits: what makes a bubble special (never the number of colours).
 export const RARE_TRAITS = {
@@ -100,7 +119,8 @@ export const RARE_TRAITS = {
   baby: 'yavru baloncuk',
 }
 
-export function createGenome(seed, { harmony = true, tuning = null, force = null } = {}) {
+export function createGenome(seed, { harmony = true, tuning = null, force = null, levers = null } = {}) {
+  const lever = levers ? { ...LEVERS, ...levers } : LEVERS
   const id = String(seed ?? '')
   const rand = sfc32(cyrb128(id))
   for (let i = 0; i < 12; i += 1) rand() // warm up
@@ -190,7 +210,10 @@ export function createGenome(seed, { harmony = true, tuning = null, force = null
   const spotDensity = lerp(0.25, 1, gene('spotDensity', blend(surfactant, 0.5)))
 
   // ---- Motion and touch ----
-  const radius = lerp(0.7, 1.3, gene('radius', blend(size, 0.6)))
+  // Size (bubbleBody.js: 2.5 cm x radius). Wand bubbles range from about
+  // 1.5 to 4.5 cm; sizes spread evenly on a log scale (B6). Before: 1.75-3.25 cm.
+  const radiusUnit = gene('radius', blend(size, 0.6))
+  const radius = lever.radius ? logLerp(0.6, 1.8, radiusUnit) : lerp(0.7, 1.3, radiusUnit)
   const damping = lerp(0.8, 1.5, gene('damping', blend(glycerin, 0.7)))
   const healSeconds = lerp(1.5, 8, gene('healSeconds', blend(glycerin, 0.7)))
   const grip = lerp(0.7, 0.95, gene('grip', blend(glycerin, 0.6)))
@@ -233,6 +256,39 @@ export function createGenome(seed, { harmony = true, tuning = null, force = null
   const budLatitude = lerp(-0.2, 0.75, genes.vortexLatitude / 10)
   const budLongitude = fibreAngle * 2 + 0.7
 
+  // ---- Added genes (after every earlier draw) ----
+  // The light it is met in (filmLut.js ILLUMINANTS): any of the black-body
+  // lights from a warm lamp to open shade alike, the blue hour sometimes.
+  const lightDraw = rand()
+  const lightTone = rand()
+  const lightLevel = Math.round(snap('light', lightDraw < 0.05 ? 1 : Math.floor(lightTone * 12) / 12) * 12)
+  const light = lever.light ? lightLevel : null
+  // The life stage it is met at. Most bubbles are met fresh, as their colour
+  // opens; some are met later, already drained to deep colours, gold, straw
+  // or silver, a few with black film. Long-lived films (humid air, glycerin,
+  // still air: the causes of lifeSeconds) are the ones that live to be met
+  // late, so they are met late more often and at later stages.
+  const stageDraw = rand()
+  const stageDepth = rand()
+  const lived = genes.lifeSeconds / (GENE_LEVELS.lifeSeconds - 1)
+  const lateShare = 0.2 + 0.3 * lived
+  const stageLevel = Math.round(snap('stage', stageDraw < lateShare ? (1 + Math.min(9, Math.floor(stageDepth ** (1.6 - lived) * 10))) / 10 : 0) * 10)
+  const stage = lever.lifeStage ? stageLevel : 0
+  // Film chemistry. Some mixes carry sugar (a quarter of them). Glycerin and
+  // sugar raise the liquid's refractive index (glycerin 1.474, sucrose
+  // solutions ~1.33 + 0.17 per mass share); in dry air the water evaporates
+  // from the film and concentrates them. Sugar also thickens the liquid:
+  // drainage time grows with viscosity (relative viscosity of sucrose
+  // solutions ~exp(3.9 w): 1.5 at 10%, 3.2 at 30%).
+  const sugarDraw = rand()
+  const sugarAmount = rand()
+  const sugarLevel = Math.round(snap('sugar', sugarDraw < 0.25 ? 1 / 6 + sugarAmount * (5 / 6) : 0) * 6)
+  const concentrate = 1 + 0.4 * (1 - humidity)
+  const glycerinShare = 0.5 * glycerin * concentrate
+  const sugarShare = 0.3 * (sugarLevel / 6) * concentrate
+  const filmIor = lever.chemistry ? Math.min(1.47, WATER_IOR + 0.141 * glycerinShare + 0.17 * sugarShare) : WATER_IOR
+  const drainSlowing = lever.chemistry ? Math.exp(3.9 * sugarShare) : 1
+
   const rare = []
   if (genes.bud) rare.push('baby')
   if (vortices === 1) rare.push('eye')
@@ -254,7 +310,7 @@ export function createGenome(seed, { harmony = true, tuning = null, force = null
     genes,
     birth,
     birthNm,
-    lifeSeconds,
+    lifeSeconds: lifeSeconds * drainSlowing,
     spread,
     profile,
     bandStrength,
@@ -303,10 +359,15 @@ export function createGenome(seed, { harmony = true, tuning = null, force = null
     budRadius,
     budLatitude,
     budLongitude,
+    light,
+    stage,
+    sugar: lever.chemistry ? sugarLevel / 6 : 0,
+    filmIor,
     rare,
   }
   if (!harmony) return genome
-  const result = harmonize(genome, tuning ? { ...HARMONY, ...tuning } : HARMONY)
+  const base = lever.harmony ? HARMONY : HARMONY_BEFORE
+  const result = harmonize(genome, tuning ? { ...base, ...tuning } : base)
   // A tag describes the final, rendered parameters, not only pre-harmony genes.
   result.rare = result.rare.filter((trait) =>
     trait !== 'plumeStorm' || result.plumes >= 0.15,
@@ -373,7 +434,18 @@ export const HARMONY = Object.freeze({
   freeShare: 0.08, // chance an axis level is drawn freely instead of by cause (keeps every family possible)
   plateauScale: 1,
   schemeWeights: [1, 1, 1, 1, 1], // analogous, complementary, split, triadic, monochrome
+  // B5: measured on /dev/olcum, the harmony step left some genes dead (band
+  // count, grain, plume columns, tilt: replaced by the recipe) and squeezed
+  // others (spread to ~39% of its range, laminar ~69%, band strength, detail,
+  // crispness). Each now keeps a larger share of the bubble's own value. The
+  // recipe still leads, so a character still reads as itself.
+  ownShares: { spread: 0.55, profile: 0.5, laminar: 0.4, bandStrength: 0.45, detail: 0.45, warp: 0.3, swirlFraction: 0.3 },
+  rhythmShare: 0.5, // band count, grain, plume columns, scale ratio: own value against the golden-ratio rhythm
+  tiltShare: 0.5, // the bubble's own draft tilt added around its placement's tilt
+  hairPull: 0.6, // how strongly capillarity pulls octave decay and crispness (1: as before)
 })
+// The harmony step as it was before B5 (the lever's off position).
+export const HARMONY_BEFORE = Object.freeze({ ...HARMONY, ownShares: {}, rhythmShare: 0, tiltShare: 0, hairPull: 1 })
 
 function harmonize(g, tune) {
   const unit = (x, lo, hi) => clamp((x - lo) / (hi - lo), 0, 1)
@@ -436,9 +508,14 @@ function harmonize(g, tune) {
   const a = RECIPES[lead]
   const b = second < 0 ? null : RECIPES[second]
   const mixed = (key) => (b ? (a[key] + tune.secondShare * b[key]) / (1 + tune.secondShare) : a[key])
-  const own = (key) => lerp(mixed(key), g[key], tune.ownShare)
+  const own = (key) => lerp(mixed(key), g[key], tune.ownShares?.[key] ?? tune.ownShare)
+  const rhythm = tune.rhythmShare ?? 0
   const swirlScale = logLerp(0.7, 4.5, scale / 4)
-  const bandCount = clamp(Math.round(swirlScale * PHI * PHI), 2, 12)
+  // The rhythm (golden-ratio steps from the swirl scale) stays; the bubble's
+  // own gene moves it a step or two either way (an offset, not an average,
+  // so the spread over bubbles is kept).
+  const nudge = (x, lo, hi) => rhythm * 2 * (unit(x, lo, hi) - 0.5) // -rhythm..rhythm
+  const bandCount = clamp(Math.round(swirlScale * PHI * PHI + 4 * nudge(g.bandCount, 2, 12)), 2, 12)
   const place = COMPOSITIONS[composition]
   return {
     ...g,
@@ -459,17 +536,17 @@ function harmonize(g, tune) {
     // that fade later, sharper filament edges, and it is a stirred film, so
     // it moves a little faster (inside its character's speed range).
     detail: clamp(own('detail') * lerp(0.75, 1.6, hair), 0.08, 1.4),
-    octaveDecay: lerp(g.octaveDecay, 0.96, 0.7 * hair),
-    crispness: lerp(g.crispness, 0.06, 0.6 * hair),
+    octaveDecay: lerp(g.octaveDecay, 0.96, 0.7 * hair * (tune.hairPull ?? 1)),
+    crispness: lerp(g.crispness, 0.06, 0.6 * hair * (tune.hairPull ?? 1)),
     flowSpeed: logLerp(a.flow[0], a.flow[1], clamp(0.75 * energy + 0.25 * hair, 0, 1)),
     swirlScale,
-    grain: clamp(swirlScale * PHI ** 4, 8, 26),
-    scaleRatio: g.scaleRatio < 2.1 ? PHI : PHI * PHI,
+    grain: clamp(swirlScale * PHI ** (4 + 1.2 * nudge(Math.log(g.grain), Math.log(8), Math.log(26))), 8, 26),
+    scaleRatio: lerp(g.scaleRatio < 2.1 ? PHI : PHI * PHI, g.scaleRatio, rhythm),
     bandCount,
-    plumeColumns: clamp(Math.round(3 + bandCount * 0.7), 5, 11),
-    tilt: place.tilt,
-    profile: lerp(place.profile, g.profile, tune.ownShare),
-    spread: lerp(place.spread, g.spread, tune.ownShare),
+    plumeColumns: clamp(Math.round(3 + bandCount * 0.7 + 3 * nudge(g.plumeColumns, 5, 11)), 5, 11),
+    tilt: clamp(place.tilt + (tune.tiltShare ?? 0) * (g.tilt - 0.1), 0, 0.36),
+    profile: lerp(place.profile, g.profile, tune.ownShares?.profile ?? tune.ownShare),
+    spread: lerp(place.spread, g.spread, tune.ownShares?.spread ?? tune.ownShare),
   }
 }
 
@@ -560,15 +637,39 @@ export function upperFilmNm(genome, seconds) {
 
 // Age (seconds) at which the upper part reaches FIRST_SEEN_NM; 0 if it
 // already starts there.
+// Colour thresholds are water-film thicknesses: a denser film (genome.filmIor)
+// shows the same colour thinner.
+const inWater = (genome) => WATER_IOR / (genome.filmIor ?? WATER_IOR)
+
 export function firstSeenSeconds(genome) {
-  if (upperFilmNm(genome, 0) <= FIRST_SEEN_NM) return 0
+  const seenNm = FIRST_SEEN_NM * inWater(genome)
+  if (upperFilmNm(genome, 0) <= seenNm) return 0
   let lo = 0
   let hi = genome.lifeSeconds
-  while (upperFilmNm(genome, hi) > FIRST_SEEN_NM) hi *= 2
+  while (upperFilmNm(genome, hi) > seenNm) hi *= 2
   for (let i = 0; i < 40; i += 1) {
     const mid = (lo + hi) / 2
-    if (upperFilmNm(genome, mid) > FIRST_SEEN_NM) lo = mid
+    if (upperFilmNm(genome, mid) > seenNm) lo = mid
     else hi = mid
   }
   return hi
+}
+
+// Mean film thickness (nm) a bubble is met at for each later life stage
+// (genome.stage 1-10), along Newton's series (AGE_STAGES): deep colours,
+// blue-green, purple-blue, gold, straw, silver, and silver with black film
+// where the top has drained below the black-film onset.
+export const STAGE_MEAN_NM = [560, 480, 410, 340, 280, 230, 185, 150, 115, 80]
+
+// Age (seconds) at which the drainage law brings the film to the bubble's
+// stage; 0 for a fresh bubble or a stage thicker than its birth film.
+export function stageSeconds(genome) {
+  if (!genome.stage) return 0
+  return ageForThickness(genome, STAGE_MEAN_NM[genome.stage - 1] * inWater(genome))
+}
+
+// The age a bubble is first shown at: once its colour shows, or at its
+// stage when it is met later in life.
+export function appearSeconds(genome) {
+  return Math.max(firstSeenSeconds(genome), stageSeconds(genome))
 }

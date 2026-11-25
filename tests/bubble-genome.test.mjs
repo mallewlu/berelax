@@ -26,11 +26,12 @@ test('every trait stays inside its physical range', () => {
   for (const seed of seeds(5000)) {
     const g = createGenome(seed)
     assert.ok(g.birthNm >= 350 - 1e-9 && g.birthNm <= 2000 + 1e-9)
-    assert.ok(g.lifeSeconds >= 10 - 1e-9 && g.lifeSeconds <= 400 + 1e-9)
+    // (sugar, B3, slows drainage by its viscosity: up to ~5x)
+    assert.ok(g.lifeSeconds >= 10 - 1e-9 && g.lifeSeconds <= 400 * Math.exp(3.9 * 0.42) + 1e-9)
     assert.ok(g.spread >= 0.12 && g.spread <= 0.95)
     assert.ok(g.flowSpeed >= 0.012 - 1e-9 && g.flowSpeed <= 0.16 + 1e-9)
     assert.ok(g.detail >= 0.08 && g.detail <= 1.4)
-    assert.ok(g.radius >= 0.7 && g.radius <= 1.3)
+    assert.ok(g.radius >= 0.6 - 1e-9 && g.radius <= 1.8 + 1e-9) // B6: 1.5-4.5 cm
     for (const value of Object.values(g)) {
       if (typeof value === 'number') assert.ok(Number.isFinite(value))
     }
@@ -158,11 +159,13 @@ test('a bubble is first seen with colour over its upper part', () => {
   for (const seed of seeds(5000)) {
     const g = createGenome(seed)
     const start = firstSeenSeconds(g)
-    assert.ok(upperFilmNm(g, start) <= FIRST_SEEN_NM + 1e-6, `${seed}: ${upperFilmNm(g, start)} nm`)
+    // In water-film terms: a denser film (B3) shows colour when thinner.
+    const seenNm = (FIRST_SEEN_NM * 1.333) / g.filmIor
+    assert.ok(upperFilmNm(g, start) <= seenNm + 1e-6, `${seed}: ${upperFilmNm(g, start)} nm`)
     if (start > 0) {
       skipped += 1
       // Not later than needed: just before it, the upper part is still thick.
-      assert.ok(upperFilmNm(g, start * 0.99) > FIRST_SEEN_NM, seed)
+      assert.ok(upperFilmNm(g, start * 0.99) > seenNm, seed)
     }
   }
   assert.ok(skipped > 0 && skipped < 5000 * 0.5, `${skipped} start later`)

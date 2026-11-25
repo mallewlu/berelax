@@ -275,6 +275,7 @@ export const zoomFragmentShader = /* glsl */ `
 
   uniform sampler2D uEnv;
   uniform sampler2D uFilmLut;
+  uniform float uFilmIor;               // genome: the liquid's refractive index (glycerin, sugar)
   uniform float uEnvIntensity;
   uniform vec3 uCameraPos;
   uniform mat4 modelMatrix;
@@ -622,7 +623,7 @@ export const zoomFragmentShader = /* glsl */ `
     // angle, so a chosen hue stays that hue from the centre to the rim
     // instead of sliding toward thinner colours at oblique view; applied
     // after the fine detail, which then shows as domain edges.
-    float cosT = sqrt(1.0 - (1.0 - cosI * cosI) / (FILM_IOR * FILM_IOR));
+    float cosT = sqrt(1.0 - (1.0 - cosI * cosI) / (uFilmIor * uFilmIor));
     // Fine detail rides on top of the flattened domains instead of pushing
     // their edges: the edges follow the smooth film (a ripple of detail at a
     // steep domain edge would turn into a row of teeth), and the domains keep
@@ -637,7 +638,8 @@ export const zoomFragmentShader = /* glsl */ `
     // Only near-grey film goes transparent; colourful film keeps its colour.
     // Judged on the smooth film thickness (no fine detail), so the choice
     // changes over whole regions, never from pixel to pixel or between hues.
-    float baseNm = max(4.0, filmThickness * uThicknessScale);
+    // (In water-film terms: a denser liquid shows a colour at a thinner film.)
+    float baseNm = max(4.0, filmThickness * uThicknessScale) * uFilmIor / FILM_IOR;
     float vivid = smoothstep(COLOUR_FROM_NM.x, COLOUR_FROM_NM.y, baseNm)
       * (1.0 - smoothstep(GREY_FROM_NM.x, GREY_FROM_NM.y, baseNm)) * uVivid;
     if (!gl_FrontFacing) {
@@ -722,6 +724,7 @@ export function createZoomMaterial(envTexture, filmLut, { fullDetail = false, le
     uniforms: {
       uEnv: { value: envTexture },
       uFilmLut: { value: filmLut },
+      uFilmIor: { value: FILM_IOR },
       uEnvIntensity: { value: FILM_OPTICAL_CALIBRATION.environmentIntensity },
       uCameraPos: { value: new THREE.Vector3() },
       uTime: { value: 0 },

@@ -1,4 +1,4 @@
-import { filmReflectanceRgb } from './filmLut.js'
+import { FILM_IOR, filmReflectanceRgb } from './filmLut.js'
 
 // Colour harmony from film physics. A film cannot be painted: its colour is
 // its thickness (Newton's series). But films carrying micelles thin in steps
@@ -74,10 +74,13 @@ export function paletteLevels(genome) {
 
 // Writes the genome's palette into the bubble material (once per bubble).
 export function applyPalette(uniforms, genome) {
-  const levels = paletteLevels(genome)
+  // The palette is chosen by hue in water-film terms; a denser liquid (B3)
+  // shows the same hue at a proportionally thinner film.
+  const water = FILM_IOR / (genome.filmIor ?? FILM_IOR)
+  const levels = paletteLevels(genome).map((nm) => nm * water)
   const target = uniforms.uLevels.value
   for (let i = 0; i < MAX_LEVELS; i += 1) target[i] = levels[i] || 0
   uniforms.uLevelCount.value = levels.length
-  uniforms.uLevelSpan.value.set(MIN_NM, MAX_NM)
+  uniforms.uLevelSpan.value.set(MIN_NM * water, MAX_NM * water)
   uniforms.uPlateau.value = levels.length >= 2 ? genome.plateau : 0
 }

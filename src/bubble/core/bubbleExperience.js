@@ -11,7 +11,7 @@ import { createFilmFlow } from './filmFlow.js'
 import { createFilmLut } from './filmLut.js'
 import { vortexState } from './filmVortices.js'
 import { FLOW_HEIGHT, FLOW_WIDTH, createFlowMap } from './flowMap.js'
-import { createGenome, firstSeenSeconds, newSeed, thicknessOnClock } from './genome.js'
+import { appearSeconds, createGenome, newSeed, thicknessOnClock } from './genome.js'
 import { createModalTouch } from './modalTouch.js'
 import { createPopSpray } from './popSpray.js'
 import { ruptureDurationSeconds, weakestFilmPoint } from './ruptureOrigin.js'
@@ -507,10 +507,12 @@ export function createBubbleExperience({
 
   // keepPose: the new bubble takes the old one's place as it is (turn, spin,
   // drift), so a sequence of bubbles reads as one calm motion.
-  function birth(nextSeed = newSeed(), nextAgeSeconds = 0, nextOwnedAtSeconds = null, { keepPose = false } = {}) {
-    genome = createGenome(nextSeed)
-    // Seen from the moment its upper part shows colour (genome.js).
-    ageSeconds = Math.max(firstSeenSeconds(genome), Number(nextAgeSeconds) || 0)
+  // force / levers (measurement only): see genome.js createGenome.
+  function birth(nextSeed = newSeed(), nextAgeSeconds = 0, nextOwnedAtSeconds = null, { keepPose = false, force = null, levers = null } = {}) {
+    genome = createGenome(nextSeed, { force, levers })
+    // Seen from the moment its upper part shows colour, or later in life at
+    // its stage (genome.js appearSeconds).
+    ageSeconds = Math.max(appearSeconds(genome), Number(nextAgeSeconds) || 0)
     ownedAt = nextOwnedAtSeconds === null ? null : THREE.MathUtils.clamp(Number(nextOwnedAtSeconds) || 0, 0, ageSeconds)
     thickness = thicknessOnClock(genome, ageSeconds, ownedAt)
     lastMeanNm = thickness.meanNm

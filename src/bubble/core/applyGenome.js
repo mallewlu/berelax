@@ -1,9 +1,14 @@
+import { FILM_IOR, genomeOptics, updateFilmLut } from './filmLut.js'
 import { applyPalette } from './palette.js'
 
 // Puts a genome's look into a bubble material and its film simulation, so
 // the lab and the variety page draw a given seed identically.
 
 export function applyGenomeLook(uniforms, genome) {
+  // The film colour table for this bubble's light and liquid (~1.5 ms, only
+  // when they differ from the last bubble's).
+  updateFilmLut(uniforms.uFilmLut?.value, genomeOptics(genome))
+  if (uniforms.uFilmIor) uniforms.uFilmIor.value = genome.filmIor ?? FILM_IOR
   applyPalette(uniforms, genome)
   uniforms.uSeed.value = genome.patternSeed
   uniforms.uDetail.value = genome.detail
