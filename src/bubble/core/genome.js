@@ -100,7 +100,7 @@ export const RARE_TRAITS = {
   baby: 'yavru baloncuk',
 }
 
-export function createGenome(seed, { harmony = true, tuning = null } = {}) {
+export function createGenome(seed, { harmony = true, tuning = null, force = null } = {}) {
   const id = String(seed ?? '')
   const rand = sfc32(cyrb128(id))
   for (let i = 0; i < 12; i += 1) rand() // warm up
@@ -110,9 +110,11 @@ export function createGenome(seed, { harmony = true, tuning = null } = {}) {
   const blend = (cause, weight = 0.55) => clamp(weight * clamp(cause, 0, 1) + (1 - weight) * rand(), 0, 1)
   const genes = {}
   // Snap a 0..1 value to its gene value; returns the snapped 0..1 position.
+  // `force` (measurement only): { geneName: level } pins a gene's value; the
+  // random draws still happen, so every other gene stays as the seed made it.
   const snap = (name, unit) => {
     const steps = GENE_LEVELS[name] - 1
-    genes[name] = Math.round(clamp(unit, 0, 1) * steps)
+    genes[name] = force && name in force ? Math.max(0, Math.min(steps, force[name])) : Math.round(clamp(unit, 0, 1) * steps)
     return genes[name] / steps
   }
   // Derived traits: blended causes crowd the middle, so open the tails up
