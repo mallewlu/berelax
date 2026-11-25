@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { createBubbleExperience } from '../bubble/core/bubbleExperience.js'
 import { ageStage, createGenome, familyWords, newSeed, thicknessAt } from '../bubble/core/genome.js'
 import { createExplorer, rareNames } from './explorer.js'
+import { engineReadiness, flagReport } from './flagReport.js'
 
 // Public project URL and publishable key (the same ones api/olcum.js ships);
 // every developer table is closed by RLS to anyone who is not a dev member.
@@ -308,6 +309,12 @@ function renderInfo() {
     row('ince doku hazırlama', bakeMs === null ? 'sürüyor…' : `${fmt(bakeMs)} ms`),
   ]
   $('info-cost').replaceChildren(...cost)
+
+  const flags = queue?.flags ?? []
+  const ready = engineReadiness(flags)
+  const marks = flagReport(flags).map((g) => row(g.label, `${g.count} işaret · ${g.clusters.length} bölge`))
+  marks.push(row('gerçek motora geçiş', ready.ready ? 'hazır · onayını bekliyor' : `${ready.marks}/${ready.needed} işaret`))
+  $('info-marks').replaceChildren(...marks)
 }
 setInterval(() => { if (!$('info').hidden) renderInfo() }, 1000)
 
