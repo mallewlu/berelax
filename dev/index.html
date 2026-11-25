@@ -31,6 +31,13 @@
 <div class="swipe-edge left" data-edge hidden></div>
 <div class="swipe-edge right" data-edge hidden></div>
 
+<section class="window reason" id="reason" role="dialog" aria-label="neden geçtin" hidden>
+  <div class="head"><h2>neden geçtin?</h2><button class="close" aria-label="vazgeç">×</button></div>
+  <label for="reason-text" class="sr">neden</label>
+  <textarea id="reason-text" maxlength="1000" placeholder="isteğe bağlı · örn. delikli, patlaması gerekirdi"></textarea>
+  <div class="row"><button id="reason-skip">sadece geç</button><button id="reason-save">kaydet ve geç</button></div>
+</section>
+
 <section class="window" id="works" role="region" aria-label="çalışmalar" hidden>
   <div class="head"><h2>çalışmalar</h2><button class="close" aria-label="çalışmaları kapat">×</button></div>
   <p class="subline" id="works-lock">çalışmaları açmak için giriş yap.</p>

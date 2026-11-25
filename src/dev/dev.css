@@ -28,6 +28,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 1px
   max-height: calc(100dvh - 125px); overflow: auto; background: rgba(27,27,27,.96); border: 1px solid #494744;
   border-radius: 19px; padding: 20px 22px; box-shadow: 0 18px 70px #0008 }
 .window[hidden] { display: none }
+.window.reason { top: auto; bottom: max(96px, env(safe-area-inset-bottom)); right: auto; left: 50%; transform: translateX(-50%) }
+.window.reason textarea { min-height: 80px }
+.row { display: flex; justify-content: space-between; gap: 16px }
 .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px }
 .head h2 { font-size: 15px; font-weight: 500; margin: 0 }
 .close { font-size: 20px; min-width: 44px }
@@ -50,4 +53,5 @@ textarea { resize: vertical; min-height: 110px }
   header { top: max(8px, env(safe-area-inset-top)) }
   .buttons { gap: 17px }
   .window { top: auto; bottom: max(18px, env(safe-area-inset-bottom)); right: 14px; width: calc(100vw - 28px); max-height: 70dvh }
+  .window.reason { left: 14px; transform: none; bottom: max(96px, env(safe-area-inset-bottom)) }
 }

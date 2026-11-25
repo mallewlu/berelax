@@ -162,10 +162,10 @@ function showQueue() {
   $('undo').disabled = !queue?.history.length
   if (entry && bubble) bubble.birth(entry.seed)
 }
-async function choose(choice) {
+async function choose(choice, reason = '') {
   if (mode !== 'selection' || !queue?.queue.length) return
   const entry = queue.queue.shift()
-  queue.history.push({ ...entry, choice, at: Date.now() })
+  queue.history.push({ ...entry, choice, at: Date.now(), ...(reason ? { reason } : {}) })
   topUp()
   showQueue(); await saveQueue(); showQueue()
 }
@@ -175,11 +175,35 @@ async function undo() {
   queue.queue.unshift({ seed: entry.seed, at: entry.at })
   showQueue(); await saveQueue(); showQueue()
 }
-for (const b of document.querySelectorAll('[data-choice]')) b.addEventListener('click', () => choose(b.dataset.choice))
+// "geç" asks why first: the bubble stays on screen while the note is written.
+// The reason goes into the choice record and, when written, into the notes
+// (with the bubble's seed) so it can be read back and acted on.
+function askReason() {
+  if (mode !== 'selection' || !queue?.queue.length) return
+  closeWindows()
+  $('reason-text').value = ''
+  $('reason').hidden = false
+  $('reason-text').focus()
+}
+async function pass(withReason) {
+  if ($('reason').hidden) return
+  const text = withReason ? $('reason-text').value.trim() : ''
+  const seed = queue.queue[0]?.seed ?? null
+  $('reason').hidden = true
+  await choose('geç', text)
+  if (text) await supabase.from('dev_notes').insert({ screen: 'baloncuk-secimi', body: `geç: ${text}`, context: { seed, choice: 'geç' } })
+}
+$('reason-skip').addEventListener('click', () => pass(false))
+$('reason-save').addEventListener('click', () => pass(true))
+$('reason-text').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); pass(true) }
+  else if (event.key === 'Escape') { event.stopPropagation(); pass(false) }
+})
+for (const b of document.querySelectorAll('[data-choice]')) b.addEventListener('click', () => (b.dataset.choice === 'geç' ? askReason() : choose('seç')))
 $('undo').addEventListener('click', undo)
 document.addEventListener('keydown', (event) => {
   if (mode !== 'selection' || windows.some((panel) => !panel.hidden)) return
-  if (event.key === 'ArrowLeft') choose('geç')
+  if (event.key === 'ArrowLeft') askReason()
   else if (event.key === 'ArrowRight') choose('seç')
 })
 // Edge strips take the swipe so the film itself stays free for touching.
@@ -190,7 +214,7 @@ for (const edge of document.querySelectorAll('[data-edge]')) {
     if (!start) return
     const dx = e.clientX - start.x, dy = e.clientY - start.y
     start = null
-    if (Math.abs(dx) >= 70 && Math.abs(dx) > Math.abs(dy) * 1.4) choose(dx > 0 ? 'seç' : 'geç')
+    if (Math.abs(dx) >= 70 && Math.abs(dx) > Math.abs(dy) * 1.4) { if (dx > 0) choose('seç'); else askReason() }
   })
   edge.addEventListener('pointercancel', () => { start = null })
 }
