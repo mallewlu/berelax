@@ -289,6 +289,7 @@ export function createBubbleExperience({
   let filmGrip = 0.85
   const activePointers = new Set()
   const spin = new THREE.Vector2() // finger-given spin, rad/s about camera-space axes
+  const spinTarget = new THREE.Vector2()
   let lastMoveAt = 0
   let lastTurn = null
   let gesture = null // { mode: 'pending' | 'turn' | 'stir', downAt, x, y }
@@ -301,6 +302,8 @@ export function createBubbleExperience({
   const spinAxis = new THREE.Vector3()
   const cameraRight = new THREE.Vector3()
   const cameraUp = new THREE.Vector3()
+  const stirredAir = new THREE.Vector3()
+  const stirredVelocity = new THREE.Vector3()
 
   // The patch of film a finger moves, in bubble radii: its real contact on
   // screen (touch screens report it; ~40 px otherwise, 32 px for a mouse),
@@ -399,7 +402,7 @@ export function createBubbleExperience({
     if (held && dir) modal.moveTo(held.slot, [dir.x, dir.y, dir.z])
     // Stirring: the film under the finger is carried with it.
     if (stirring && dir && lastHit && held?.grab) {
-      const velocity = dir.clone().sub(lastHit).multiplyScalar(filmGrip / eventDt)
+      const velocity = stirredVelocity.copy(dir).sub(lastHit).multiplyScalar(filmGrip / eventDt)
       film.drive(held.grab, [dir.x, dir.y, dir.z], [velocity.x, velocity.y, velocity.z])
       if (held.source && dir.distanceTo(held.origin) > fingerRadius() * 0.3) {
         film.release(held.source) // a sliding finger no longer presses one spot (jitter is ignored)
@@ -420,13 +423,13 @@ export function createBubbleExperience({
     const share = turning ? 1 : stirring ? TURN_WHILE_STIRRING : 0
     turnBubble(dx * k * share, dy * k * share)
     lastTurn = { mode: gesture?.mode, share, arc: Math.hypot(dx, dy) * k, eventDt }
-    spin.lerp(new THREE.Vector2((dx * k * share) / eventDt, (dy * k * share) / eventDt), 0.5)
+    spin.lerp(spinTarget.set((dx * k * share) / eventDt, (dy * k * share) / eventDt), 0.5)
     if (spin.length() > 2.5) spin.setLength(2.5) // a hard flick: brisk, never frantic
     lastMoveAt = event.timeStamp
     // The finger drags air; the bubble rides it.
     cameraRight.setFromMatrixColumn(camera.matrixWorld, 0)
     cameraUp.setFromMatrixColumn(camera.matrixWorld, 1)
-    const air = new THREE.Vector3()
+    const air = stirredAir.set(0, 0, 0)
       .addScaledVector(cameraRight, (dx * k) / eventDt)
       .addScaledVector(cameraUp, (-dy * k) / eventDt)
       .multiplyScalar(turning ? AIR_SHARE * 0.3 : AIR_SHARE)

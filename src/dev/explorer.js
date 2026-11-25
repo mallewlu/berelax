@@ -83,6 +83,15 @@ const distance = (a, b) => {
   for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2
   return Math.sqrt(s)
 }
+let typicalDistance = null
+function referenceDistance() {
+  if (typicalDistance === null) {
+    let sum = 0
+    for (let i = 0; i < 200; i++) sum += distance(fingerprint(createGenome(`kesif-a-${i}`)), fingerprint(createGenome(`kesif-b-${i}`)))
+    typicalDistance = sum / 200
+  }
+  return typicalDistance
+}
 
 // Memory of what was seen and marked, rebuilt from the stored seeds.
 export function createExplorer({ seen = [], flags = [] } = {}) {
@@ -90,11 +99,7 @@ export function createExplorer({ seen = [], flags = [] } = {}) {
   const flagPrints = flags.map((e) => fingerprint(createGenome(e.seed)))
   // Typical distance between two random bubbles sets the size of a marked
   // region: a third of it around each mark.
-  const typical = (() => {
-    let s = 0
-    for (let i = 0; i < 200; i++) s += distance(fingerprint(createGenome(`kesif-a-${i}`)), fingerprint(createGenome(`kesif-b-${i}`)))
-    return s / 200
-  })()
+  const typical = referenceDistance()
   const radius = typical / 3
 
   function assess(print) {

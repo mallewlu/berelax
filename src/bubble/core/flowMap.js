@@ -55,6 +55,9 @@ const fragmentShader = /* glsl */ `
   uniform int uVortexCount;
   uniform float uPlumes;    // strength of rising thin-film plumes (0: none)
   uniform float uPlumeColumns;
+  uniform float uBuoyancy;  // rise speed per unit relative thinness (0: off)
+  uniform float uRegen;     // marginal regeneration at the bottom pool (0: off)
+  uniform float uRegenScale;
   uniform uint uSeed;
   uniform bool uInit;
   in vec2 vUv;
@@ -243,10 +246,32 @@ const fragmentShader = /* glsl */ `
     }
     float div;
     float divMid;
+    float settled = drained(x);
+    // 2D buoyancy: film thinner than the drained film at its height is
+    // lighter and rises along the surface, thicker film sinks (genome.js
+    // filmBuoyancy). Evaluated at x and used for the whole step.
+    vec3 lift = vec3(0.0);
+    if (uBuoyancy > 0.0) {
+      // The film element's thickness over a few texels (an element moves as
+      // a whole; a point value would tear its edge texel by texel).
+      // These samples fall exactly on texel centres: read those texels
+      // directly instead of bilinearly filtering each one four times.
+      ivec2 size = textureSize(uPrev, 0);
+      ivec2 p = ivec2(gl_FragCoord.xy);
+      int mask = size.x - 1;
+      float here = uThin * 0.2 * (
+        flowTexel(uPrev, p).x +
+        flowTexel(uPrev, ivec2((p.x + 2) & mask, p.y)).x +
+        flowTexel(uPrev, ivec2((p.x - 2) & mask, p.y)).x +
+        flowTexel(uPrev, ivec2(p.x, min(p.y + 2, size.y - 1))).x +
+        flowTexel(uPrev, ivec2(p.x, max(p.y - 2, 0))).x);
+      float lighter = clamp((settled - here) / max(settled, 1.0), -1.0, 1.0);
+      lift = uBuoyancy * lighter * (uGravity - x * dot(x, uGravity));
+    }
     // Midpoint back-trace: where was the film now at x one step ago?
-    vec3 v1 = ambient(x) + blobs(x, div);
+    vec3 v1 = ambient(x) + blobs(x, div) + lift;
     vec3 mid = normalize(x - v1 * (0.5 * uDt));
-    vec3 v2 = ambient(mid) + blobs(mid, divMid);
+    vec3 v2 = ambient(mid) + blobs(mid, divMid) + lift;
     vec3 from = normalize(x - v2 * uDt);
     vec2 fromUv = sphereUv(from);
     // Evaporation thins the whole film as the bubble ages.
@@ -266,11 +291,24 @@ const fragmentShader = /* glsl */ `
     if (uPlumes > 0.0) {
       vec3 up = uGravity - x * dot(x, uGravity);
       float rising = clamp(dot(v1, up) / 0.03, 0.0, 1.0);
-      float bottom = smoothstep(-0.5, -0.85, dot(x, uGravity));
+      // smoothstep requires increasing edges; invert the result for the
+      // bottom mask instead of relying on undefined reversed-edge behavior.
+      float bottom = 1.0 - smoothstep(-0.85, -0.5, dot(x, uGravity));
       thickness = mix(thickness, uTopNm * 1.3, 1.0 - exp(-uDt * 1.2 * uPlumes * rising * bottom));
     }
+    // Approximation inspired by marginal regeneration: thin patches form
+    // near the bottom and buoyancy carries them up. This local thinning is
+    // not a mass-conserving model of exchange with a liquid reservoir.
+    if (uRegen > 0.0) {
+      float zone = smoothstep(0.72, 0.92, (1.0 - dot(x, uGravity)) * 0.5);
+      if (zone > 0.0) {
+        float cell = smoothstep(0.3, 0.55, gnoise(x * uRegenScale - uGravity * (uTime * 0.35), uSeed + 420u));
+        float thinTo = mix(uTopNm, settled, 0.55);
+        thickness = mix(thickness, min(thickness, thinTo), 1.0 - exp(-uDt * 2.0 * uRegen * zone * cell));
+      }
+    }
     // Gravity slowly re-sorts the film into bands.
-    thickness = mix(thickness, drained(x), uSettle);
+    thickness = mix(thickness, settled, uSettle);
   #ifdef TWO_PHASE
     // Two detail layers carried by the flow, each restarted while unseen.
     vec3 offA, offB;
@@ -353,6 +391,9 @@ export function createFlowMap(renderer, width = FLOW_WIDTH, height = FLOW_HEIGHT
       uVortexCount: { value: 0 },
       uPlumes: { value: 0 },
       uPlumeColumns: { value: 8 },
+      uBuoyancy: { value: 0 },
+      uRegen: { value: 0 },
+      uRegenScale: { value: 6 },
       uSeed: { value: 23 },
       uInit: { value: true },
     },
@@ -401,6 +442,9 @@ export function createFlowMap(renderer, width = FLOW_WIDTH, height = FLOW_HEIGHT
       // Faint plumes stay invisible; from ~0.15 they show, a storm is rare.
       u.uPlumes.value = genome.plumes < 0.15 ? 0 : genome.plumes
       u.uPlumeColumns.value = genome.plumeColumns
+      u.uBuoyancy.value = genome.filmBuoyancy ?? 0
+      u.uRegen.value = genome.regeneration ?? 0
+      u.uRegenScale.value = 4 * (genome.radius ?? 1)
       u.uVortexCount.value = Math.min(MAX_VORTICES, genome.vortices)
       healSeconds = genome.healSeconds
     }

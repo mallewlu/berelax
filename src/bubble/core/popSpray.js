@@ -48,7 +48,7 @@ const fragmentShader = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     float sparkle = 0.72 + 0.28 * sin(vTwinkle + vFade * 18.0);
-    float a = smoothstep(1.0, 0.35, d) * vFade * vFade * sparkle;
+    float a = (1.0 - smoothstep(0.35, 1.0, d)) * vFade * vFade * sparkle;
     if (a <= 0.0) discard;
     gl_FragColor = vec4(vColour * a, a);
   }

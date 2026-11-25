@@ -14,9 +14,11 @@ const fragmentShader = /* glsl */ `
   uniform float uTime;
   uniform uint uSeed;
   uniform float uBreath;
+  uniform float uBreathTempo;
   layout(location = 0) out highp uvec4 pc_fragColor;
   ${HASH_NOISE_GLSL}
-  float breathing(vec3 p, float t, uint seed) {
+  float breathing(vec3 p, float time, uint seed) {
+    float t = time * uBreathTempo;
     return uBreath * (
       0.62 * gnoise(p * 1.3 + vec3(t * 0.21, 0.0, t * 0.05), seed + 200u) +
       0.38 * gnoise(p * 2.2 + vec3(0.0, t * 0.27, t * 0.08), seed + 201u)
@@ -64,6 +66,7 @@ export function createBreathMap(renderer, geometry, width) {
       uTime: { value: 0 },
       uSeed: { value: 0 },
       uBreath: { value: 0 },
+      uBreathTempo: { value: 1 },
     },
     depthTest: false,
     depthWrite: false,
@@ -81,6 +84,7 @@ export function createBreathMap(renderer, geometry, width) {
     u.uTime.value = look.uTime.value
     u.uSeed.value = look.uSeed.value
     u.uBreath.value = look.uBreath.value
+    u.uBreathTempo.value = look.uBreathTempo?.value ?? 1
     const previous = renderer.getRenderTarget()
     renderer.setRenderTarget(target)
     renderer.render(scene, camera)

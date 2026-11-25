@@ -190,7 +190,9 @@ const NOISE_GLSL = HASH_NOISE_GLSL + /* glsl */ `
   // Slow, small surface breathing (about 0.5% of the radius): the film is never
   // perfectly still, so reflections and glints shimmer with the bubble.
   uniform float uBreath; // breathing amplitude, radius fraction
-  float breathing(vec3 p, float t, uint seed) {
+  uniform float uBreathTempo; // genome.js breathTempo: bigger bubbles breathe slower
+  float breathing(vec3 p, float time, uint seed) {
+    float t = time * uBreathTempo;
     return uBreath * (
       0.62 * gnoise(p * 1.3 + vec3(t * 0.21, 0.0, t * 0.05), seed + 200u) +
       0.38 * gnoise(p * 2.2 + vec3(0.0, t * 0.27, t * 0.08), seed + 201u)
@@ -604,7 +606,7 @@ export const zoomFragmentShader = /* glsl */ `
     thickness += detailNm;
 
     // ---- Black film: appears where the film has really thinned ----
-    float cap = max(smoothstep(uBlack.x, uBlack.x * 0.45, filmThickness), uEarlyBlack * 0.6);
+    float cap = max(1.0 - smoothstep(uBlack.x * 0.45, uBlack.x, filmThickness), uEarlyBlack * 0.6);
     float threshold = 0.85 - 0.3 * uBlack.w;
     float spots = smoothstep(threshold - uBlack.z, threshold + uBlack.z, spotNoise) * cap;
     thickness = mix(thickness, 8.0, spots);
@@ -736,6 +738,7 @@ export function createZoomMaterial(envTexture, filmLut, { fullDetail = false, le
       uModeAmp: { value: Array.from({ length: MODE_SLOTS }, () => new THREE.Vector4(0, 0, 0, 0)) },
       uFlow: { value: EMPTY_UINT_TEXTURE },
       uBreath: { value: 0.0055 },
+      uBreathTempo: { value: 1 },
       uGrain: { value: 14 },
       uOctaveDecay: { value: 0.88 },
       uCrisp: { value: 0.18 },

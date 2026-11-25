@@ -111,6 +111,7 @@ async function refreshMember(session) {
   for (const el of document.querySelectorAll('[data-mode], #note, #note-save')) el.disabled = !inside
   if (inside) await loadQueue()
   else if (mode !== 'motor') setMode('motor')
+  else stopWorker()
 }
 supabase.auth.onAuthStateChange((_event, session) => { setTimeout(() => refreshMember(session), 0) })
 
@@ -160,19 +161,54 @@ let current = null // { seed, novelty, risk } of the bubble on screen
 // next bubble ready; until it is ready, the genome search stands in.
 let worker = null
 let workerReady = false
+let workerInitTimer = null
 let asked = 0
 const answers = new Map()
-function startWorker() {
-  if (worker || typeof OffscreenCanvas === 'undefined') return
-  worker = new Worker(new URL('./streamWorker.js', import.meta.url), { type: 'module' })
-  worker.onmessage = ({ data }) => {
-    if (data.type === 'ready') workerReady = true
-    else if (data.type === 'proposal') { answers.get(data.id)?.(data.proposal); answers.delete(data.id) }
-    else if (data.type === 'error') { console.error('akış işçisi:', data.message); workerReady = false }
-  }
-  worker.postMessage({ type: 'init', seen: queue.healthy, flags: queue.flags })
+function stopWorker() {
+  clearTimeout(workerInitTimer)
+  workerInitTimer = null
+  workerReady = false
+  worker?.terminate()
+  worker = null
+  for (const resolve of answers.values()) resolve(null)
+  answers.clear()
 }
-const askWorker = () => new Promise((resolve) => { const id = ++asked; answers.set(id, resolve); worker.postMessage({ type: 'next', id }) })
+function startWorker() {
+  if (worker || document.hidden || typeof OffscreenCanvas === 'undefined') return
+  try {
+    const instance = new Worker(new URL('./streamWorker.js', import.meta.url), { type: 'module' })
+    worker = instance
+    const watchInit = () => {
+      clearTimeout(workerInitTimer)
+      workerInitTimer = setTimeout(() => { if (worker === instance && !workerReady) stopWorker() }, 15000)
+    }
+    instance.onmessage = ({ data }) => {
+      if (worker !== instance) return
+      if (data.type === 'ready') {
+        clearTimeout(workerInitTimer)
+        workerInitTimer = null
+        workerReady = true
+      }
+      else if (data.type === 'progress' && !workerReady) watchInit()
+      else if (data.type === 'proposal') { answers.get(data.id)?.(data.proposal); answers.delete(data.id) }
+      else if (data.type === 'error') { console.error('akış işçisi:', data.message); stopWorker() }
+    }
+    instance.onerror = () => { if (worker === instance) stopWorker() }
+    instance.onmessageerror = () => { if (worker === instance) stopWorker() }
+    watchInit()
+    instance.postMessage({ type: 'init', seen: queue.healthy, flags: queue.flags })
+  } catch (error) { console.error('akış işçisi başlatılamadı:', error); stopWorker() }
+}
+const askWorker = () => new Promise((resolve) => {
+  if (!worker || !workerReady) { resolve(null); return }
+  const id = ++asked
+  const timer = setTimeout(() => { if (answers.has(id)) stopWorker() }, 15000)
+  answers.set(id, (value) => { clearTimeout(timer); resolve(value) })
+  try { worker.postMessage({ type: 'next', id }) } catch (error) {
+    console.error('akış işçisine istek gönderilemedi:', error)
+    stopWorker()
+  }
+})
 async function topUp() {
   if (queue.queue.length) return
   if (workerReady) {
@@ -197,7 +233,7 @@ async function loadQueue() {
   queue.healthy ??= [...legacy, ...queue.seen].map(({ seed }) => ({ seed }))
   queue.queue = queue.queue.slice(0, 1)
   explorer = createExplorer({ seen: queue.healthy, flags: queue.flags })
-  startWorker()
+  if (mode === 'selection') startWorker()
   await topUp()
   await saveQueue()
 }
@@ -273,7 +309,18 @@ async function undoMark(seed) {
   if (i < 0) return
   queue.flags.splice(i, 1)
   explorer = createExplorer({ seen: queue.healthy, flags: queue.flags })
-  await back() // the marked bubble comes back on screen
+  // Discard the worker's old mark memory as well as its prefetched candidate.
+  stopWorker()
+  startWorker()
+  // The user may have navigated again while undo was available. Restore the
+  // marked bubble itself, not whichever entry happens to be most recent.
+  const queuedIndex = queue.queue.findIndex((entry) => entry.seed === seed)
+  if (queuedIndex > 0) queue.queue.unshift(queue.queue.splice(queuedIndex, 1)[0])
+  else if (queuedIndex < 0) {
+    const markedIndex = queue.seen.findLastIndex((entry) => entry.seed === seed)
+    if (markedIndex >= 0) queue.queue.unshift(queue.seen.splice(markedIndex, 1)[0])
+  }
+  showQueue(); await saveQueue(); showQueue()
   // Notes are append-only: the take-back is recorded next to the mark.
   await supabase.from('dev_notes').insert({ screen: 'baloncuk-akisi', body: 'işaret geri alındı', context: { seed, flag: false } })
 }
@@ -385,8 +432,8 @@ function setMode(next) {
   $('choices').hidden = !selection
   for (const edge of document.querySelectorAll('[data-edge]')) edge.hidden = !selection
   hint.hidden = selection
-  if (selection) showQueue()
-  else { bubble?.birth(newSeed()); bornAt = performance.now(); bakeMs = null; current = null }
+  if (selection) { startWorker(); showQueue() }
+  else { stopWorker(); bubble?.birth(newSeed()); bornAt = performance.now(); bakeMs = null; current = null }
 }
 for (const button of document.querySelectorAll('[data-mode]')) button.addEventListener('click', () => {
   if (!member) return
@@ -394,4 +441,8 @@ for (const button of document.querySelectorAll('[data-mode]')) button.addEventLi
   closeWindows(); lastButton?.focus()
 })
 
-window.addEventListener('pagehide', () => { clearTimeout(hintTimer); bubble?.dispose() }, { once: true })
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopWorker()
+  else if (mode === 'selection' && queue && member) startWorker()
+})
+window.addEventListener('pagehide', () => { clearTimeout(hintTimer); stopWorker(); bubble?.dispose() }, { once: true })

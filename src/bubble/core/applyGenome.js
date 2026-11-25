@@ -14,6 +14,7 @@ export function applyGenomeLook(uniforms, genome) {
   uniforms.uDetail.value = genome.detail
   uniforms.uHair.value = genome.hair ?? 0
   uniforms.uBreath.value = genome.breathing
+  if (uniforms.uBreathTempo) uniforms.uBreathTempo.value = genome.breathTempo ?? 1
   uniforms.uGrain.value = genome.grain
   uniforms.uOctaveDecay.value = genome.octaveDecay
   uniforms.uCrisp.value = genome.crispness

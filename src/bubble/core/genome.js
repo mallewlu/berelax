@@ -100,6 +100,9 @@ export const LEVERS = Object.freeze({
   chemistry: true, // B3: glycerin and sugar set the film's refractive index; sugar slows drainage
   harmony: true, // B5: harmony keeps more of each bubble's own genes (HARMONY vs HARMONY_BEFORE)
   radius: true, // B6: wand-bubble sizes 1.5-4.5 cm instead of 1.75-3.25 cm (motion only)
+  buoyancy: true, // B4: thinner film rises, thicker film sinks (2D buoyancy in the film)
+  regeneration: true, // B4: thin patches pulled out of the bottom pool (marginal regeneration)
+  shapeMotion: true, // B6: surface breathing tempo follows the bubble's size (capillary law, R^-1.5)
 })
 
 // Refractive index of a water film; a denser liquid shows each interference
@@ -289,6 +292,30 @@ export function createGenome(seed, { harmony = true, tuning = null, force = null
   const filmIor = lever.chemistry ? Math.min(1.47, WATER_IOR + 0.141 * glycerinShare + 0.17 * sugarShare) : WATER_IOR
   const drainSlowing = lever.chemistry ? Math.exp(3.9 * sugarShare) : 1
 
+  // ---- Film motion regimes (B4, B6): from genes above, no new draws ----
+  // Surface mobility: glycerin (viscosity) and surfactant (Gibbs elasticity,
+  // rigid surfaces) slow the film's own motion; so does sugar's viscosity.
+  const mobility = ((1 - 0.6 * glycerin) * (1 - 0.5 * surfactant)) / drainSlowing
+  // 2D buoyancy: film weight per area is rho g h, so an element thinner than
+  // the film around it at its height is lighter and rises, a thicker one
+  // sinks. Terminal speed is set by drag (thin patches in vertical films rise
+  // at mm/s to cm/s): here 6 mm/s per unit of relative thickness difference
+  // for the most mobile film, as an angular speed on this bubble's radius.
+  const filmBuoyancy = lever.buoyancy ? (0.006 * mobility) / (0.025 * radius) : 0
+  // A visual approximation inspired by marginal regeneration: thin patches
+  // form near the bottom and rise in more mobile, fast-draining films. The
+  // cited experiments concern bounded films or surface-attached bubbles;
+  // this mechanism is not yet validated for a free airborne bubble.
+  // https://journals.aps.org/prfluids/abstract/10.1103/PhysRevFluids.6.L101601
+  const drainFast = clamp(Math.log(400 / (lifeSeconds * drainSlowing)) / Math.log(40), 0, 1)
+  const regenStrength = clamp(1.6 * mobility * drainFast, 0, 1)
+  const regeneration = lever.regeneration && regenStrength >= 0.15 ? regenStrength : 0
+  // Shape oscillation of a bubble (Lamb modes; the inertia is the air): the
+  // frequency goes as sqrt(sigma / (rho_air R^3)). Breathing tempo relative to
+  // a 2.5 cm bubble at 30 mN/m; surfactant lowers sigma (35 to 25 mN/m).
+  const sigma = 35 - 10 * surfactant
+  const breathTempo = lever.shapeMotion ? Math.sqrt(sigma / 30) * radius ** -1.5 : 1
+
   const rare = []
   if (genes.bud) rare.push('baby')
   if (vortices === 1) rare.push('eye')
@@ -363,6 +390,9 @@ export function createGenome(seed, { harmony = true, tuning = null, force = null
     stage,
     sugar: lever.chemistry ? sugarLevel / 6 : 0,
     filmIor,
+    filmBuoyancy,
+    regeneration,
+    breathTempo,
     rare,
   }
   if (!harmony) return genome

@@ -97,7 +97,9 @@ export function illuminantSpectrum(light) {
 // liquid's refractive index (B3) and the light (B1). Cached by key.
 const opticsCache = new Map()
 export function filmOptics({ ior = FILM_IOR, light = null, adaptation = ILLUMINANT_ADAPTATION } = {}) {
-  const key = `${ior.toFixed(4)}|${light}|${adaptation}`
+  // A rounded index can alias two physically distinct films. The first film
+  // viewed would then determine both LUTs, making a seed order-dependent.
+  const key = `${ior}|${light}|${adaptation}`
   if (opticsCache.has(key)) return opticsCache.get(key)
   const spectrum = illuminantSpectrum(light)
   const weights = WEIGHTS.map((w, i) => w.map((x) => x * spectrum[i]))

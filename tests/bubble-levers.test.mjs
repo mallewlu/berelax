@@ -182,3 +182,34 @@ test('sizes spread 1.5-4.5 cm on a log scale; lever off keeps the old range', ()
   radii.sort((a, b) => a - b)
   assert.ok(radii[Math.floor(radii.length * 0.05)] < 0.85 && radii[Math.floor(radii.length * 0.95)] > 1.25)
 })
+
+// B4: film-motion proposals can be disabled independently for comparison.
+test('film-motion levers stay finite, vary by seed, and disable cleanly', () => {
+  const values = { filmBuoyancy: new Set(), regeneration: new Set(), breathTempo: new Set() }
+  for (let i = 0; i < 300; i += 1) {
+    const seed = `motion-${i}`
+    const g = createGenome(seed)
+    assert.ok(Number.isFinite(g.filmBuoyancy) && g.filmBuoyancy >= 0)
+    assert.ok(Number.isFinite(g.regeneration) && g.regeneration >= 0 && g.regeneration <= 1)
+    assert.ok(Number.isFinite(g.breathTempo) && g.breathTempo > 0)
+    for (const key of Object.keys(values)) values[key].add(g[key])
+    const off = createGenome(seed, { levers: { buoyancy: false, regeneration: false, shapeMotion: false } })
+    assert.equal(off.filmBuoyancy, 0)
+    assert.equal(off.regeneration, 0)
+    assert.equal(off.breathTempo, 1)
+    assert.equal(off.code, g.code)
+  }
+  for (const [key, seen] of Object.entries(values)) assert.ok(seen.size > 1, key)
+})
+
+test('distinct refractive indices sharing four decimals keep their own colour tables', () => {
+  const first = filmOptics({ ior: 1.3604166666666666, light: 4 })
+  const second = filmOptics({ ior: 1.36045, light: 4 })
+  assert.notEqual(first.key, second.key)
+  const texture = createFilmLut(first)
+  const direct = createFilmLut(second)
+  assert.equal(updateFilmLut(texture, second), true)
+  assert.deepEqual(texture.image.data, direct.image.data)
+  texture.dispose()
+  direct.dispose()
+})
