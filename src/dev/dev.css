@@ -36,6 +36,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 1px
 .close { font-size: 20px; min-width: 44px }
 .item { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 55px; border-top: 1px solid #474440 }
 .feature { width: 100%; text-align: left }
+.group { font-size: 12px; font-weight: 500; color: #aaa6a0; margin: 18px 0 2px; letter-spacing: .02em }
+.group small { font-size: 11px; font-weight: 400; color: #77736d; margin-left: 6px }
+.item.off { min-height: 44px; color: #8c8882 }
 .item span:last-child { font-size: 12px; color: #c0bbb4 }
 .dim, .subline, .msg { font-size: 13px; color: #c0bbb4; line-height: 1.55 }
 .subline { margin: 0 0 12px }

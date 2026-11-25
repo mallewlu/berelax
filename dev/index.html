@@ -34,18 +34,27 @@
 <section class="window reason" id="reason" role="dialog" aria-label="neden geçtin" hidden>
   <div class="head"><h2>neden geçtin?</h2><button class="close" aria-label="vazgeç">×</button></div>
   <label for="reason-text" class="sr">neden</label>
-  <textarea id="reason-text" maxlength="1000" placeholder="isteğe bağlı · örn. delikli, patlaması gerekirdi"></textarea>
+  <textarea id="reason-text" maxlength="1000" placeholder="isteğe bağlı · görsel olarak neden dışarıda kaldı?"></textarea>
   <div class="row"><button id="reason-skip">sadece geç</button><button id="reason-save">kaydet ve geç</button></div>
 </section>
 
 <section class="window" id="works" role="region" aria-label="çalışmalar" hidden>
   <div class="head"><h2>çalışmalar</h2><button class="close" aria-label="çalışmaları kapat">×</button></div>
   <p class="subline" id="works-lock">çalışmaları açmak için giriş yap.</p>
+  <h3 class="group">baloncuk</h3>
   <button class="item feature" data-mode="motor"><span>güncel motor</span><span>flow-full</span></button>
   <button class="item feature" data-mode="selection"><span>baloncuk seçimi</span><span>sınırsız</span></button>
-  <div class="item"><span>motorlar</span><span>hazırlanıyor</span></div>
-  <div class="item"><span>kimlik kartı</span><span>henüz bağlı değil</span></div>
-  <div class="item"><span>atölye</span><span>henüz bağlı değil</span></div>
+  <div class="item off"><span>motorlar</span><span>hazırlanıyor</span></div>
+  <h3 class="group">kimlik kartı <small>henüz bağlı değil</small></h3>
+  <div class="item off"><span>canlı zemin</span></div>
+  <div class="item off"><span>prototip 3</span></div>
+  <div class="item off"><span>kart yazı</span></div>
+  <div class="item off"><span>yazı kalemi</span></div>
+  <h3 class="group">atölye <small>henüz bağlı değil</small></h3>
+  <div class="item off"><span>tuval</span></div>
+  <div class="item off"><span>stil panoları</span></div>
+  <div class="item off"><span>font kataloğu</span></div>
+  <div class="item off"><span>kart düzenleme panosu</span></div>
 </section>
 
 <section class="window" id="feedback" role="region" aria-label="notlar" hidden>
