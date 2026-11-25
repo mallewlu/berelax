@@ -32,7 +32,20 @@ const NUMERIC = [
   ['vortices', 'girdaplar', (g) => g.vortices],
   ['bud', 'yavru baloncuk', (g) => (g.budRadius > 0 ? 1 : 0)],
   ['rare', 'nadir özellik', (g) => g.rare.length],
+  ['light', 'ışık rengi', (g) => g.light ?? 0],
+  ['stage', 'yaşam evresi', (g) => g.stage ?? 0],
+  ['filmIor', 'zar yoğunluğu', (g) => g.filmIor ?? 1.333],
 ]
+// How much each feature changes what the eye sees, in τ (measured with
+// /dev/olcum geneReport on the levers commit 29d40f5; 1 where not measured).
+// Features that barely show count little, so the stream seeks bubbles that
+// look different, not ones that only differ in numbers.
+const VISIBLE = {
+  birthNm: 4.0, bandStrength: 1.2, bandCount: 1.08, bandWaviness: 0.26, tilt: 0.38,
+  plumes: 1.64, swirlScale: 1.57, detail: 0.24, grain: 0.23, crispness: 0.13,
+  light: 2.3, stage: 1.5, filmIor: 1.0, blackOnsetNm: 0.5, spotDensity: 0.3,
+}
+const WEIGHTS = NUMERIC.map(([key]) => VISIBLE[key] ?? 1)
 const SCHEMES = 5
 const LABEL = Object.fromEntries(NUMERIC.map(([k, label]) => [k, label]))
 LABEL.hue = 'renk tonu'
@@ -58,7 +71,7 @@ const clamp01 = (x) => Math.max(0, Math.min(1, x))
 // Fingerprint: numeric features, hue on a circle, scheme and character as
 // one-hot groups (each group weighs as much as one numeric feature).
 export function fingerprint(genome) {
-  const f = NUMERIC.map(([, , read], c) => clamp01((read(genome) - ranges[c][0]) / (ranges[c][1] - ranges[c][0])))
+  const f = NUMERIC.map(([, , read], c) => WEIGHTS[c] * clamp01((read(genome) - ranges[c][0]) / (ranges[c][1] - ranges[c][0])))
   const a = (genome.hueShift / 360) * Math.PI * 2
   f.push(0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a))
   for (let s = 0; s < SCHEMES; s++) f.push(genome.colourScheme === s ? Math.SQRT1_2 : 0)
@@ -98,7 +111,8 @@ export function createExplorer({ seen = [], flags = [] } = {}) {
   function whatIsNew(genome, print) {
     if (!seenPrints.length) return []
     const n = NUMERIC.length
-    const rows = NUMERIC.map(([key], i) => ({ key, cover: seenPrints.filter((p) => Math.abs(p[i] - print[i]) < 0.12).length }))
+    const rows = NUMERIC.map(([key], i) => ({ key, cover: seenPrints.filter((p) => Math.abs(p[i] - print[i]) < 0.12 * WEIGHTS[i]).length }))
+      .filter((r, i) => WEIGHTS[i] >= 0.5) // only features that visibly matter
     rows.push({ key: 'hue', cover: seenPrints.filter((p) => Math.hypot(p[n] - print[n], p[n + 1] - print[n + 1]) < 0.18).length })
     const schemeAt = n + 2 + genome.colourScheme
     rows.push({ key: 'scheme', cover: seenPrints.filter((p) => p[schemeAt] > 0.5).length })
