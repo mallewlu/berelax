@@ -57,6 +57,11 @@ textarea, input { display: block; width: 100%; font: inherit; font-size: 16px; c
   border: 1px solid #615c55; border-radius: 8px; padding: 12px; margin: 6px 0 12px }
 textarea { resize: vertical; min-height: 110px }
 .link { font-size: 13px; color: #c0bbb4; text-decoration: underline; text-underline-offset: 3px }
+.sub { font-size: 12px; font-weight: 500; color: #aaa6a0; margin: 16px 0 4px }
+.facts { list-style: none; padding: 0; margin: 0 }
+.facts li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid #353330; font-size: 13px }
+.facts li span:first-child { color: #aaa6a0 }
+.facts li span:last-child { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
 .notes { list-style: none; padding: 0; margin: 18px 0 0 }
 .notes li { border-top: 1px solid #474440; padding: 12px 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere }
 .notes small { display: block; font-size: 11px; color: #aaa6a0; margin-bottom: 4px }

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { createBubbleExperience } from '../bubble/core/bubbleExperience.js'
-import { newSeed } from '../bubble/core/genome.js'
+import { ageStage, createGenome, familyWords, newSeed, thicknessAt } from '../bubble/core/genome.js'
+import { createExplorer, rareNames } from './explorer.js'
 
 // Public project URL and publishable key (the same ones api/olcum.js ships);
 // every developer table is closed by RLS to anyone who is not a dev member.
@@ -35,6 +36,7 @@ for (const button of buttons) button.addEventListener('click', () => {
   panel.hidden = false
   button.setAttribute('aria-expanded', 'true')
   lastButton = button
+  if (panel.id === 'info') renderInfo()
   if (panel.id === 'feedback') { $('note-where').textContent = `${mode === 'selection' ? 'baloncuk akışı' : 'güncel motor'} için not`; loadNotes() }
   panel.querySelector('.close').focus()
 })
@@ -141,21 +143,22 @@ $('note-save').addEventListener('click', async () => {
   loadNotes()
 })
 
-// ---- bubble stream: endless, nothing chosen or filtered ----
-// "sonraki" just moves on (nothing is recorded about the bubble), "geri" goes
-// back, "işaretle" marks a bubble that looks visually wrong, with a reason and
-// its seed, so it can be found and fixed. Marking never stops such bubbles
-// from being made (variety must not narrow to one taste). Kept in dev_state.
-const AHEAD = 12
+// ---- bubble stream: novelty search, nothing chosen by taste ----
+// Each next bubble is the one farthest from everything already seen and away
+// from regions marked as looking wrong (explorer.js). "sonraki" counts the
+// bubble as healthy; "işaretle" records a visual fault (reason + seed).
+// Only the stream is steered: the engine still makes every kind of bubble.
+// Kept in dev_state 'akis'; the old seç/geç record 'secim' is left as is.
 const BACK_STEPS = 200
 let queue = null
+let explorer = null
+let current = null // { seed, novelty, risk } of the bubble on screen
 function topUp() {
-  while (queue.queue.length < AHEAD) queue.queue.push({ seed: newSeed(), at: Date.now() })
+  if (queue.queue.length) return
+  const pick = explorer.propose(400)
+  queue.queue.push({ seed: pick.seed, at: Date.now() })
 }
 async function loadQueue() {
-  // The stream lives under its own key ('akis'). The old seç/geç record
-  // ('secim') stays in its original shape so the published page keeps reading
-  // it; an early build briefly wrote the new shape there, which is put back.
   const { data: rows } = await supabase.from('dev_state').select('key,value').in('key', ['secim', 'akis'])
   const old = rows?.find((r) => r.key === 'secim')?.value
   const saved = rows?.find((r) => r.key === 'akis')?.value
@@ -163,7 +166,12 @@ async function loadQueue() {
     await supabase.from('dev_state').upsert({ key: 'secim', value: { version: 1, lastDay: 0, queue: old.queue ?? [], history: old.legacy ?? [] }, updated_at: new Date().toISOString() }, { onConflict: 'user_id,key' })
   }
   const legacy = old?.version === 2 ? old.legacy ?? [] : old?.history ?? []
-  queue = saved?.version === 2 ? saved : { version: 2, queue: old?.queue?.map(({ seed, at }) => ({ seed, at })) ?? [], seen: [], flags: [], legacy }
+  queue = saved?.version === 2 ? saved : { version: 2, queue: [], seen: [], flags: [], legacy }
+  // Everything ever looked at (old votes included) counts as seen; the queue
+  // keeps only the bubble on screen, chosen fresh from what is known now.
+  queue.healthy ??= [...legacy, ...queue.seen].map(({ seed }) => ({ seed }))
+  queue.queue = queue.queue.slice(0, 1)
+  explorer = createExplorer({ seen: queue.healthy, flags: queue.flags })
   topUp()
   await saveQueue()
 }
@@ -174,16 +182,21 @@ async function saveQueue() {
 function showQueue() {
   const entry = queue?.queue[0]
   const failed = $('queue-status').dataset.error === '1'
-  $('queue-status').textContent = failed ? 'kaydedilemedi' : `${queue?.flags.length ?? 0} işaretli`
+  $('queue-status').textContent = failed ? 'kaydedilemedi' : `${queue?.healthy.length ?? 0} sağlıklı · ${queue?.flags.length ?? 0} işaretli`
   $('next').disabled = !entry
   $('mark').disabled = !entry
   $('back').disabled = !queue?.seen.length
-  if (entry && bubble) bubble.birth(entry.seed)
+  if (entry && bubble && current?.seed !== entry.seed) { bubble.birth(entry.seed); bornAt = performance.now(); bakeMs = null }
+  current = entry ? { seed: entry.seed, ...explorer.explain(entry.seed) } : null
+  if (!$('info').hidden) renderInfo()
 }
-async function next() {
+// healthy: looked at and not marked.
+async function next(healthy = true) {
   if (mode !== 'selection' || !queue?.queue.length) return
-  queue.seen.push(queue.queue.shift())
+  const entry = queue.queue.shift()
+  queue.seen.push(entry)
   if (queue.seen.length > BACK_STEPS) queue.seen.shift()
+  if (healthy) { queue.healthy.push({ seed: entry.seed }); explorer.noteSeen(entry.seed) }
   topUp()
   showQueue(); await saveQueue(); showQueue()
 }
@@ -208,15 +221,16 @@ async function mark() {
   const snap = bubble?.snapshot?.()
   $('reason').hidden = true
   queue.flags.push({ seed, at: Date.now(), age: snap ? Math.round(snap.ageSeconds) : null, ...(reason ? { reason } : {}) })
+  explorer.noteFlag(seed)
   await supabase.from('dev_notes').insert({ screen: 'baloncuk-akisi', body: `işaret: ${reason || '(neden yazılmadı)'}`, context: { seed, flag: true, age: snap ? Math.round(snap.ageSeconds) : null } })
-  await next()
+  await next(false)
 }
 $('reason-cancel').addEventListener('click', () => { $('reason').hidden = true })
 $('reason-save').addEventListener('click', mark)
 $('reason-text').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); mark() }
 })
-$('next').addEventListener('click', next)
+$('next').addEventListener('click', () => next())
 $('back').addEventListener('click', back)
 $('mark').addEventListener('click', askMark)
 document.addEventListener('keydown', (event) => {
@@ -238,6 +252,65 @@ for (const edge of document.querySelectorAll('[data-edge]')) {
   edge.addEventListener('pointercancel', () => { start = null })
 }
 
+// ---- info: why this bubble, what it is, what it costs ----
+let bornAt = performance.now()
+let bakeMs = null
+const frames = []
+let lastFrame = performance.now()
+;(function tick(now) {
+  frames.push(now - lastFrame)
+  lastFrame = now
+  if (frames.length > 120) frames.shift()
+  if (bakeMs === null && bubble?.debug?.uniforms?.uFullReady?.value === 1) bakeMs = now - bornAt
+  requestAnimationFrame(tick)
+})(performance.now())
+const fmt = (n, d = 0) => Number(n).toLocaleString('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: d })
+function row(label, value) {
+  const li = document.createElement('li')
+  const a = document.createElement('span'); a.textContent = label
+  const b = document.createElement('span'); b.textContent = value
+  li.append(a, b)
+  return li
+}
+function renderInfo() {
+  const snap = bubble?.snapshot?.()
+  if (!snap) return
+  const genome = createGenome(snap.seed)
+  const why = []
+  if (mode === 'selection' && current?.seed === snap.seed) {
+    why.push(row('yenilik', `%${fmt(current.novelty * 100)}`))
+    why.push(row('hatalı bölgeye yakınlık', `%${fmt(current.risk * 100)}`))
+    for (const n of current.news) why.push(row(`az gördüğün · ${n.label}`, `%${fmt(n.share * 100)} benzer`))
+    if (!current.news.length) why.push(row('ilk baloncuk', 'henüz karşılaştırma yok'))
+  } else why.push(row('mod', 'güncel motor · rastgele'))
+  $('info-why').replaceChildren(...why)
+
+  const mean = thicknessAt(genome, snap.ageSeconds).meanNm
+  const tech = familyWords(genome).map((w) => { const [k, ...v] = w.split(': '); return row(k, v.join(': ')) })
+  tech.push(row('evre', `${ageStage(mean)} · ${fmt(mean)} nm`))
+  tech.push(row('doğum kalınlığı', `${fmt(genome.birthNm)} nm`))
+  tech.push(row('akış hızı', fmt(genome.flowSpeed, 3)))
+  tech.push(row('nadir', rareNames(genome).join(', ') || 'yok'))
+  tech.push(row('yaş', `${fmt(snap.ageSeconds)} sn`))
+  tech.push(row('kimlik', snap.seed))
+  $('info-tech').replaceChildren(...tech)
+
+  const sorted = [...frames].sort((a, b) => a - b)
+  const avg = frames.reduce((a, b) => a + b, 0) / Math.max(1, frames.length)
+  const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? avg
+  const r = bubble.debug?.renderer
+  const cost = [
+    row('kare hızı', `${fmt(1000 / avg)} fps`),
+    row('kare süresi', `${fmt(avg, 1)} ms · en yavaş %5: ${fmt(p95, 1)} ms`),
+    row('çözünürlük', r ? `${fmt(r.getPixelRatio(), 2)}x / ekran ${fmt(devicePixelRatio, 2)}x` : '—'),
+    row('çizim', r ? `${r.info.render.calls} çağrı · ${fmt(r.info.render.triangles)} üçgen` : '—'),
+    row('gpu dokuları', r ? `${r.info.memory.textures} doku` : '—'),
+    row('ince doku hazırlama', bakeMs === null ? 'sürüyor…' : `${fmt(bakeMs)} ms`),
+  ]
+  $('info-cost').replaceChildren(...cost)
+}
+setInterval(() => { if (!$('info').hidden) renderInfo() }, 1000)
+
 function setMode(next) {
   mode = next
   const selection = mode === 'selection'
@@ -245,7 +318,7 @@ function setMode(next) {
   for (const edge of document.querySelectorAll('[data-edge]')) edge.hidden = !selection
   hint.hidden = selection
   if (selection) showQueue()
-  else bubble?.birth(newSeed())
+  else { bubble?.birth(newSeed()); bornAt = performance.now(); bakeMs = null; current = null }
 }
 for (const button of document.querySelectorAll('[data-mode]')) button.addEventListener('click', () => {
   if (!member) return

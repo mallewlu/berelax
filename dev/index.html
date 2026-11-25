@@ -14,6 +14,7 @@
   <span class="brand">be relax · dev</span>
   <nav class="buttons" aria-label="geliştirme alanı">
     <button data-open="works" aria-controls="works" aria-expanded="false">çalışmalar</button>
+    <button data-open="info" aria-controls="info" aria-expanded="false">bilgi</button>
     <button data-open="feedback" aria-controls="feedback" aria-expanded="false">notlar</button>
     <button data-open="account" aria-controls="account" aria-expanded="false" id="account-button">giriş</button>
   </nav>
@@ -46,6 +47,13 @@
     <button class="item feature" data-mode="motor"><span>güncel motor</span><span>flow-full</span></button>
     <button class="item feature" data-mode="selection"><span>baloncuk akışı</span><span>sınırsız</span></button>
   </details>
+</section>
+
+<section class="window" id="info" role="region" aria-label="bilgi" hidden>
+  <div class="head"><h2>bu baloncuk</h2><button class="close" aria-label="bilgiyi kapat">×</button></div>
+  <h3 class="sub">neden bu</h3><ul class="facts" id="info-why"></ul>
+  <h3 class="sub">özellikler</h3><ul class="facts" id="info-tech"></ul>
+  <h3 class="sub">maliyet</h3><ul class="facts" id="info-cost"></ul>
 </section>
 
 <section class="window" id="feedback" role="region" aria-label="notlar" hidden>
