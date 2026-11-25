@@ -35,13 +35,20 @@ for (const button of buttons) button.addEventListener('click', () => {
   panel.hidden = false
   button.setAttribute('aria-expanded', 'true')
   lastButton = button
-  if (panel.id === 'feedback') { $('note-where').textContent = `${mode === 'selection' ? 'baloncuk seçimi' : 'güncel motor'} için not`; loadNotes() }
+  if (panel.id === 'feedback') { $('note-where').textContent = `${mode === 'selection' ? 'baloncuk akışı' : 'güncel motor'} için not`; loadNotes() }
   panel.querySelector('.close').focus()
 })
 for (const panel of windows) panel.querySelector('.close').addEventListener('click', () => { closeWindows(); lastButton?.focus() })
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && windows.some((panel) => !panel.hidden)) { closeWindows(); lastButton?.focus() }
 })
+
+// Groups remember whether they were open (per device, best effort).
+for (const group of document.querySelectorAll('details.group')) {
+  const key = `berelax-dev-group-${group.dataset.group}`
+  try { const saved = localStorage.getItem(key); if (saved !== null) group.open = saved === '1' } catch { /* storage unavailable */ }
+  group.addEventListener('toggle', () => { try { localStorage.setItem(key, group.open ? '1' : '0') } catch { /* ignore */ } })
+}
 
 // ---- account ----
 let signingUp = false
@@ -123,7 +130,7 @@ $('note-save').addEventListener('click', async () => {
   $('note-save').disabled = true
   const snap = bubble?.snapshot?.()
   const { error } = await supabase.from('dev_notes').insert({
-    screen: mode === 'selection' ? 'baloncuk-secimi' : 'guncel-motor',
+    screen: mode === 'selection' ? 'baloncuk-akisi' : 'guncel-motor',
     body,
     context: { seed: snap?.seed ?? null, age: snap ? Math.round(snap.ageSeconds) : null, width: innerWidth, height: innerHeight, touch: matchMedia('(pointer: coarse)').matches },
   })
@@ -134,79 +141,91 @@ $('note-save').addEventListener('click', async () => {
   loadNotes()
 })
 
-// ---- selection: an endless stream of new bubbles, kept in dev_state ----
-// No daily limit (Lu is the only developer and feeds it at will):
-// a few bubbles are always waiting, topped up after every choice.
+// ---- bubble stream: endless, nothing chosen or filtered ----
+// "sonraki" just moves on (nothing is recorded about the bubble), "geri" goes
+// back, "işaretle" marks a bubble that looks visually wrong, with a reason and
+// its seed, so it can be found and fixed. Marking never stops such bubbles
+// from being made (variety must not narrow to one taste). Kept in dev_state.
 const AHEAD = 12
+const BACK_STEPS = 200
 let queue = null
 function topUp() {
   while (queue.queue.length < AHEAD) queue.queue.push({ seed: newSeed(), at: Date.now() })
 }
 async function loadQueue() {
-  const { data } = await supabase.from('dev_state').select('value').eq('key', 'secim').maybeSingle()
-  const saved = data?.value
-  queue = saved?.version === 1 ? saved : { version: 1, queue: [], history: [] }
+  // The stream lives under its own key ('akis'). The old seç/geç record
+  // ('secim') stays in its original shape so the published page keeps reading
+  // it; an early build briefly wrote the new shape there, which is put back.
+  const { data: rows } = await supabase.from('dev_state').select('key,value').in('key', ['secim', 'akis'])
+  const old = rows?.find((r) => r.key === 'secim')?.value
+  const saved = rows?.find((r) => r.key === 'akis')?.value
+  if (old?.version === 2) {
+    await supabase.from('dev_state').upsert({ key: 'secim', value: { version: 1, lastDay: 0, queue: old.queue ?? [], history: old.legacy ?? [] }, updated_at: new Date().toISOString() }, { onConflict: 'user_id,key' })
+  }
+  const legacy = old?.version === 2 ? old.legacy ?? [] : old?.history ?? []
+  queue = saved?.version === 2 ? saved : { version: 2, queue: old?.queue?.map(({ seed, at }) => ({ seed, at })) ?? [], seen: [], flags: [], legacy }
   topUp()
   await saveQueue()
 }
 async function saveQueue() {
-  const { error } = await supabase.from('dev_state').upsert({ key: 'secim', value: queue, updated_at: new Date().toISOString() }, { onConflict: 'user_id,key' })
+  const { error } = await supabase.from('dev_state').upsert({ key: 'akis', value: queue, updated_at: new Date().toISOString() }, { onConflict: 'user_id,key' })
   $('queue-status').dataset.error = error ? '1' : ''
 }
 function showQueue() {
   const entry = queue?.queue[0]
   const failed = $('queue-status').dataset.error === '1'
-  const kept = queue ? queue.history.filter((h) => h.choice === 'seç').length : 0
-  $('queue-status').textContent = failed ? 'seçim kaydedilemedi' : `${kept} seçildi · ${queue?.history.length ?? 0} baktın`
-  for (const b of document.querySelectorAll('[data-choice]')) b.disabled = !entry
-  $('undo').disabled = !queue?.history.length
+  $('queue-status').textContent = failed ? 'kaydedilemedi' : `${queue?.flags.length ?? 0} işaretli`
+  $('next').disabled = !entry
+  $('mark').disabled = !entry
+  $('back').disabled = !queue?.seen.length
   if (entry && bubble) bubble.birth(entry.seed)
 }
-async function choose(choice, reason = '') {
+async function next() {
   if (mode !== 'selection' || !queue?.queue.length) return
-  const entry = queue.queue.shift()
-  queue.history.push({ ...entry, choice, at: Date.now(), ...(reason ? { reason } : {}) })
+  queue.seen.push(queue.queue.shift())
+  if (queue.seen.length > BACK_STEPS) queue.seen.shift()
   topUp()
   showQueue(); await saveQueue(); showQueue()
 }
-async function undo() {
-  const entry = queue?.history.pop()
+async function back() {
+  const entry = queue?.seen.pop()
   if (!entry) return
-  queue.queue.unshift({ seed: entry.seed, at: entry.at })
+  queue.queue.unshift(entry)
   showQueue(); await saveQueue(); showQueue()
 }
-// "geç" asks why first: the bubble stays on screen while the note is written.
-// The reason goes into the choice record and, when written, into the notes
-// (with the bubble's seed) so it can be read back and acted on.
-function askReason() {
+// The bubble stays on screen while the reason is written.
+function askMark() {
   if (mode !== 'selection' || !queue?.queue.length) return
   closeWindows()
   $('reason-text').value = ''
   $('reason').hidden = false
   $('reason-text').focus()
 }
-async function pass(withReason) {
+async function mark() {
   if ($('reason').hidden) return
-  const text = withReason ? $('reason-text').value.trim() : ''
+  const reason = $('reason-text').value.trim()
   const seed = queue.queue[0]?.seed ?? null
+  const snap = bubble?.snapshot?.()
   $('reason').hidden = true
-  await choose('geç', text)
-  if (text) await supabase.from('dev_notes').insert({ screen: 'baloncuk-secimi', body: `geç: ${text}`, context: { seed, choice: 'geç' } })
+  queue.flags.push({ seed, at: Date.now(), age: snap ? Math.round(snap.ageSeconds) : null, ...(reason ? { reason } : {}) })
+  await supabase.from('dev_notes').insert({ screen: 'baloncuk-akisi', body: `işaret: ${reason || '(neden yazılmadı)'}`, context: { seed, flag: true, age: snap ? Math.round(snap.ageSeconds) : null } })
+  await next()
 }
-$('reason-skip').addEventListener('click', () => pass(false))
-$('reason-save').addEventListener('click', () => pass(true))
+$('reason-cancel').addEventListener('click', () => { $('reason').hidden = true })
+$('reason-save').addEventListener('click', mark)
 $('reason-text').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); pass(true) }
-  else if (event.key === 'Escape') { event.stopPropagation(); pass(false) }
+  if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); mark() }
 })
-for (const b of document.querySelectorAll('[data-choice]')) b.addEventListener('click', () => (b.dataset.choice === 'geç' ? askReason() : choose('seç')))
-$('undo').addEventListener('click', undo)
+$('next').addEventListener('click', next)
+$('back').addEventListener('click', back)
+$('mark').addEventListener('click', askMark)
 document.addEventListener('keydown', (event) => {
   if (mode !== 'selection' || windows.some((panel) => !panel.hidden)) return
-  if (event.key === 'ArrowLeft') askReason()
-  else if (event.key === 'ArrowRight') choose('seç')
+  if (event.key === 'ArrowRight') next()
+  else if (event.key === 'ArrowLeft') back()
 })
-// Edge strips take the swipe so the film itself stays free for touching.
+// Edge strips take the swipe so the film itself stays free for touching:
+// swipe left for the next bubble, right to go back.
 for (const edge of document.querySelectorAll('[data-edge]')) {
   let start = null
   edge.addEventListener('pointerdown', (e) => { if (e.isPrimary) { start = { x: e.clientX, y: e.clientY }; edge.setPointerCapture(e.pointerId) } })
@@ -214,7 +233,7 @@ for (const edge of document.querySelectorAll('[data-edge]')) {
     if (!start) return
     const dx = e.clientX - start.x, dy = e.clientY - start.y
     start = null
-    if (Math.abs(dx) >= 70 && Math.abs(dx) > Math.abs(dy) * 1.4) { if (dx > 0) choose('seç'); else askReason() }
+    if (Math.abs(dx) >= 70 && Math.abs(dx) > Math.abs(dy) * 1.4) { if (dx < 0) next(); else back() }
   })
   edge.addEventListener('pointercancel', () => { start = null })
 }
