@@ -156,8 +156,30 @@ const BACK_STEPS = 200
 let queue = null
 let explorer = null
 let current = null // { seed, novelty, risk } of the bubble on screen
-function topUp() {
+// The image-based stream runs in a worker (streamWorker.js) and keeps the
+// next bubble ready; until it is ready, the genome search stands in.
+let worker = null
+let workerReady = false
+let asked = 0
+const answers = new Map()
+function startWorker() {
+  if (worker || typeof OffscreenCanvas === 'undefined') return
+  worker = new Worker(new URL('./streamWorker.js', import.meta.url), { type: 'module' })
+  worker.onmessage = ({ data }) => {
+    if (data.type === 'ready') workerReady = true
+    else if (data.type === 'proposal') { answers.get(data.id)?.(data.proposal); answers.delete(data.id) }
+    else if (data.type === 'error') { console.error('akış işçisi:', data.message); workerReady = false }
+  }
+  worker.postMessage({ type: 'init', seen: queue.healthy, flags: queue.flags })
+}
+const askWorker = () => new Promise((resolve) => { const id = ++asked; answers.set(id, resolve); worker.postMessage({ type: 'next', id }) })
+async function topUp() {
   if (queue.queue.length) return
+  if (workerReady) {
+    setStatus('hazırlanıyor…')
+    const pick = await askWorker()
+    if (pick) { queue.queue.push({ seed: pick.seed, at: Date.now(), look: { novelty: pick.novelty, risk: pick.risk, wild: pick.wild } }); return }
+  }
   const pick = explorer.propose(400)
   queue.queue.push({ seed: pick.seed, at: Date.now() })
 }
@@ -175,7 +197,8 @@ async function loadQueue() {
   queue.healthy ??= [...legacy, ...queue.seen].map(({ seed }) => ({ seed }))
   queue.queue = queue.queue.slice(0, 1)
   explorer = createExplorer({ seen: queue.healthy, flags: queue.flags })
-  topUp()
+  startWorker()
+  await topUp()
   await saveQueue()
 }
 // Status line under the stream: a short message and at most one action.
@@ -200,7 +223,7 @@ function showQueue() {
   $('mark').disabled = !entry
   $('back').disabled = !queue?.seen.length
   if (entry && bubble && current?.seed !== entry.seed) { bubble.birth(entry.seed); bornAt = performance.now(); bakeMs = null }
-  current = entry ? { seed: entry.seed, ...explorer.explain(entry.seed) } : null
+  current = entry ? { seed: entry.seed, ...explorer.explain(entry.seed), look: entry.look ?? null } : null
   if (!$('info').hidden) renderInfo()
 }
 // healthy: looked at and not marked.
@@ -209,8 +232,9 @@ async function next(healthy = true) {
   const entry = queue.queue.shift()
   queue.seen.push(entry)
   if (queue.seen.length > BACK_STEPS) queue.seen.shift()
-  if (healthy) { queue.healthy.push({ seed: entry.seed }); explorer.noteSeen(entry.seed) }
-  topUp()
+  if (healthy) { queue.healthy.push({ seed: entry.seed }); explorer.noteSeen(entry.seed); worker?.postMessage({ type: 'seen', seed: entry.seed }) }
+  $('next').disabled = $('mark').disabled = true
+  await topUp()
   showQueue(); await saveQueue(); showQueue()
 }
 async function back() {
@@ -235,6 +259,7 @@ async function mark() {
   $('reason').hidden = true
   queue.flags.push({ seed, at: Date.now(), age: snap ? Math.round(snap.ageSeconds) : null, ...(reason ? { reason } : {}) })
   explorer.noteFlag(seed)
+  worker?.postMessage({ type: 'flag', seed })
   await supabase.from('dev_notes').insert({ screen: 'baloncuk-akisi', body: `işaret: ${reason || '(neden yazılmadı)'}`, context: { seed, flag: true, age: snap ? Math.round(snap.ageSeconds) : null } })
   await next(false)
   // A few seconds to take the mark back (a mis-tap should cost nothing).
@@ -305,7 +330,8 @@ function renderInfo() {
   const genome = createGenome(snap.seed)
   const why = []
   if (mode === 'selection' && current?.seed === snap.seed) {
-    why.push(row('yenilik', `%${fmt(current.novelty * 100)}`))
+    if (current.look) why.push(row('görüntüde yenilik', `%${fmt(current.look.novelty * 100)}${current.look.wild ? ' · serbest aday' : ''}`))
+    why.push(row(current.look ? 'genomda yenilik' : 'yenilik', `%${fmt(current.novelty * 100)}`))
     why.push(row('hatalı bölgeye yakınlık', `%${fmt(current.risk * 100)}`))
     for (const n of current.news) why.push(row(`az gördüğün · ${n.label}`, `%${fmt(n.share * 100)} benzer`))
     if (!current.news.length) why.push(row('ilk baloncuk', 'henüz karşılaştırma yok'))

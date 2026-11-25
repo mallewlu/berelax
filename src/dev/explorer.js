@@ -140,6 +140,16 @@ export function createExplorer({ seen = [], flags = [] } = {}) {
       }
       return best
     },
+    // The k best of `pool` random genomes (genome novelty, away from marks):
+    // the shortlist the image-based stream then draws and compares.
+    candidates(k = 8, pool = 400) {
+      const list = []
+      for (let i = 0; i < pool; i++) {
+        const seed = newSeed()
+        list.push({ seed, ...assess(fingerprint(createGenome(seed))) })
+      }
+      return list.sort((a, b) => b.score - a.score).slice(0, k)
+    },
     explain(seed) {
       const genome = createGenome(seed)
       const print = fingerprint(genome)
