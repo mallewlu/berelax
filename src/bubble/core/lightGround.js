@@ -22,9 +22,11 @@ const toLinear = (v) => {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 }
 
-export function createLightGround(renderer) {
+// Optional (2026-12-07, light-mode ground study): another ground colour
+// (sRGB 0–255) and look; the defaults are the Lab's 2026-10-27 values.
+export function createLightGround(renderer, { ground: groundSrgb = GROUND_SRGB, look = LIGHT_GROUND_LOOK } = {}) {
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: true })
-  const ground = new THREE.Vector3(...GROUND_SRGB.map(toLinear))
+  const ground = new THREE.Vector3(...groundSrgb.map(toLinear))
   const material = new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3,
     depthTest: false,
@@ -32,7 +34,7 @@ export function createLightGround(renderer) {
     uniforms: {
       uScene: { value: target.texture },
       uGround: { value: ground },
-      uLook: { value: new THREE.Vector3(LIGHT_GROUND_LOOK.exposure, LIGHT_GROUND_LOOK.light, LIGHT_GROUND_LOOK.chroma) },
+      uLook: { value: new THREE.Vector3(look.exposure, look.light, look.chroma) },
     },
     vertexShader: /* glsl */ `
       in vec3 position;
@@ -111,6 +113,14 @@ export function createLightGround(renderer) {
       renderer.setRenderTarget(previous)
       renderer.setClearColor(clear, alpha)
       renderer.render(quadScene, quadCamera)
+    },
+    // Optional (2026-12-07): change the ground or look without a new pass.
+    setLook({ ground: g, exposure, light, chroma } = {}) {
+      if (g) material.uniforms.uGround.value.set(...g.map(toLinear))
+      const u = material.uniforms.uLook.value
+      if (exposure != null) u.x = exposure
+      if (light != null) u.y = light
+      if (chroma != null) u.z = chroma
     },
     dispose() {
       target.dispose()

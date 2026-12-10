@@ -84,8 +84,17 @@ export function createBubbleExperience({
   // true: no animation loop of its own; the page calls step(now) each frame,
   // so several bubbles advance on one clock.
   driven = false,
+  // Identity surfaces keep the render centre aligned with the portrait.
+  // The body and film keep evolving, including airflow and shell deformation.
+  anchorCenter = false,
+  // Lu 2026-12-07: the sphere never changes shape (no air squash, no touch
+  // dents or ringing). Turning, film flow, ripples and reflections stay.
+  shapeStill = false,
   // Lab only: the bubble with the lights on, on a light ground (lightGround.js).
   light = false,
+  // Optional (2026-12-07): ground colour and look for the light pass
+  // ({ ground: [r, g, b], exposure, light, chroma }); default: the Lab's.
+  lightLook = undefined,
 } = {}) {
   const lifecycle = new AbortController()
   const listenerOptions = { signal: lifecycle.signal }
@@ -119,7 +128,9 @@ export function createBubbleExperience({
   let lightGround = null
   function setLight(on) {
     if (Boolean(on) === Boolean(lightGround)) return
-    if (on) lightGround = createLightGround(renderer)
+    if (on) {
+      lightGround = createLightGround(renderer, lightLook ? { ground: lightLook.ground, look: { exposure: 1.8, light: -1.3, chroma: 3.6, ...lightLook } } : undefined)
+    }
     else {
       lightGround.dispose()
       lightGround = null
@@ -215,7 +226,8 @@ export function createBubbleExperience({
     modal.slots.forEach((slot, i) => {
       const shown = modal.displayed(slot, refreshHz)
       uniforms.uModeAxis.value[i].set(slot.axis[0], slot.axis[1], slot.axis[2])
-      uniforms.uModeAmp.value[i].set(shown[0], shown[1], shown[2], shown[3])
+      if (shapeStill) uniforms.uModeAmp.value[i].set(0, 0, 0, 0)
+      else uniforms.uModeAmp.value[i].set(shown[0], shown[1], shown[2], shown[3])
     })
   }
 
@@ -771,17 +783,21 @@ export function createBubbleExperience({
       const air = roomAir(genome, age)
       return [air[0] + airVelocity.x * metres, air[1] + airVelocity.y * metres, air[2] + airVelocity.z * metres]
     })
-    const p = body.position
-    softLimit(bodyOffset.set(p[0], p[1] - body.restHeight, p[2]).divideScalar(metres), 0.4)
-    const zoomNow = SURFACE_GAP_AT_1X / Math.max(camera.position.length() - 1, MIN_GAP)
-    const floatShare = 1 - 0.7 * THREE.MathUtils.smoothstep(zoomNow, 1.5, MAX_ZOOM)
-    bubble.position.copy(bodyOffset).multiplyScalar(floatShare)
+    if (anchorCenter) {
+      bubble.position.set(0, 0, 0)
+    } else {
+      const p = body.position
+      softLimit(bodyOffset.set(p[0], p[1] - body.restHeight, p[2]).divideScalar(metres), 0.4)
+      const zoomNow = SURFACE_GAP_AT_1X / Math.max(camera.position.length() - 1, MIN_GAP)
+      const floatShare = 1 - 0.7 * THREE.MathUtils.smoothstep(zoomNow, 1.5, MAX_ZOOM)
+      bubble.position.copy(bodyOffset).multiplyScalar(floatShare)
+    }
     sphere.center.copy(bubble.position)
     // Oncoming air flattens it a little (more for heavy, fast-falling films).
     relativeAir.fromArray(body.relative)
     const flow = relativeAir.length()
     squashAxis.copy(relativeAir).normalize().applyQuaternion(inverseTurn.copy(bubble.quaternion).invert())
-    uniforms.uSquash.value.set(squashAxis.x, squashAxis.y, squashAxis.z, flow > 1e-6 ? squashAt(body.constants, flow) : 0)
+    uniforms.uSquash.value.set(squashAxis.x, squashAxis.y, squashAxis.z, !shapeStill && flow > 1e-6 ? squashAt(body.constants, flow) : 0)
     // Spin given by a push keeps turning the bubble after release and the air
     // slows it over a couple of seconds. A finger resting on it holds it.
     if (!dragFrom) {
@@ -1055,6 +1071,8 @@ export function createBubbleExperience({
     },
     // Test hooks.
     debug: {
+      // Optional (2026-12-07): the light pass, for ground/look studies.
+      lightPass: () => lightGround,
       get lastTurn() {
         return lastTurn
       },
