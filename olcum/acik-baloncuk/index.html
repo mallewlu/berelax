@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>açık baloncuk · ölçüm</title>
+<style>
+  body { margin: 0; padding: 24px; background: #f6f6f6; color: #27231e; font: 13px/1.4 -apple-system, system-ui, sans-serif; }
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; margin: 16px 0; }
+  figure { margin: 0; width: 300px; }
+  figure.koyu { background: #000; color: #e7e4df; }
+  figure canvas, figure img { width: 300px; height: 300px; display: block; }
+  figcaption { padding: 6px 0; }
+  pre { white-space: pre-wrap; font: 12px/1.4 ui-monospace, monospace; }
+  #live { width: 462px; height: 462px; position: fixed; left: -10000px; top: 0; }
+</style>
+<h1>Açık baloncuk (K4 renkli kenar) · motor ile Figma 61:177</h1>
+<div id="durum">hazırlanıyor…</div>
+<div class="row" id="figma"></div>
+<div class="row" id="canli"></div>
+<pre id="sonuc"></pre>
+<canvas id="live"></canvas>
+<script type="module" src="./main.js"></script>
+</html>

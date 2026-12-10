@@ -279,6 +279,10 @@ export const zoomFragmentShader = /* glsl */ `
   uniform sampler2D uFilmLut;
   uniform float uFilmIor;               // genome: the liquid's refractive index (glycerin, sugar)
   uniform float uEnvIntensity;
+  // > 0: draw the dark look's screen colour into a render target (where
+  // three.js skips tone mapping): ACES at this exposure + sRGB, by hand.
+  // Only the light-ground "display" looks set it (lightGround.js).
+  uniform float uDisplayOut;
   uniform vec3 uCameraPos;
   uniform mat4 modelMatrix;
   uniform float uTime;
@@ -355,7 +359,17 @@ export const zoomFragmentShader = /* glsl */ `
 
   // Tone mapping + output colour space by hand (the chunk includes work on
   // gl_FragColor only, and this shader needs two looks).
+  vec3 acesByHand(vec3 c, float exposure) {
+    // three.js ACESFilmicToneMapping (r186), the same numbers.
+    const mat3 ACES_IN = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
+    const mat3 ACES_OUT = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
+    c = ACES_IN * (c * exposure / 0.6);
+    c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
+    c = clamp(ACES_OUT * c, 0.0, 1.0);
+    return mix(pow(c, vec3(0.41666)) * 1.055 - vec3(0.055), c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308))));
+  }
   vec3 toScreen(vec3 c) {
+    if (uDisplayOut > 0.0) return acesByHand(c, uDisplayOut);
     #ifdef TONE_MAPPING
     c = toneMapping(c);
     #endif
@@ -728,6 +742,7 @@ export function createZoomMaterial(envTexture, filmLut, { fullDetail = false, le
       uFilmLut: { value: filmLut },
       uFilmIor: { value: FILM_IOR },
       uEnvIntensity: { value: FILM_OPTICAL_CALIBRATION.environmentIntensity },
+      uDisplayOut: { value: 0 },
       uCameraPos: { value: new THREE.Vector3() },
       uTime: { value: 0 },
       uSeed: { value: 23 },

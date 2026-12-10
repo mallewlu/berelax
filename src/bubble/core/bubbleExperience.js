@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
-import { createLightGround } from './lightGround.js'
+import { createLightGround, LIGHT_LOOKS } from './lightGround.js'
+import { followPageTheme } from './theme.js'
 import { applyGenomeLook, startFilm, tiltedUp } from './applyGenome.js'
 import { createBody, drift, roomAir, softLimit, squashAt } from './bubbleBody.js'
 import { createBreathMap } from './breathMap.js'
@@ -126,19 +127,47 @@ export function createBubbleExperience({
   const uniforms = bubble.material.uniforms
   const darkEnvIntensity = uniforms.uEnvIntensity.value
   let lightGround = null
-  function setLight(on) {
-    if (Boolean(on) === Boolean(lightGround)) return
-    if (on) {
-      lightGround = createLightGround(renderer, lightLook ? { ground: lightLook.ground, look: { exposure: 1.8, light: -1.3, chroma: 3.6, ...lightLook } } : undefined)
-    }
-    else {
+  // The bubble's disk on screen (drawing-buffer pixels, y up) for the
+  // display looks' edge: the sphere's perspective silhouette.
+  const diskCentre = new THREE.Vector3()
+  function diskOnScreen(cam, size, out) {
+    diskCentre.copy(bubble.position).project(cam)
+    out.x = (diskCentre.x * 0.5 + 0.5) * size.x
+    out.y = (diskCentre.y * 0.5 + 0.5) * size.y
+    const distance = cam.position.distanceTo(bubble.position)
+    const angle = Math.asin(Math.min(1, bubble.scale.x / Math.max(distance, 1e-6)))
+    out.r = (Math.tan(angle) / Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) * (size.y / 2)
+  }
+  // look: a LIGHT_LOOKS entry (display look) or undefined (the Lab's).
+  function setLight(on, look = lightLook) {
+    const same = Boolean(on) === Boolean(lightGround) && (!on || lightGround.look === look || (!lightGround.display && !look?.display))
+    if (same) return
+    if (lightGround) {
       lightGround.dispose()
       lightGround = null
     }
-    // The light pass applies the room's brightness itself (linear target).
-    uniforms.uEnvIntensity.value = on ? 1 : darkEnvIntensity
+    if (on) {
+      lightGround = look?.display
+        ? createLightGround(renderer, { look, disk: diskOnScreen })
+        : createLightGround(renderer, look ? { ground: look.ground, look: { exposure: 1.8, light: -1.3, chroma: 3.6, ...look } } : undefined)
+    }
+    const display = Boolean(lightGround?.display)
+    // The Lab's light pass applies the room's brightness itself (linear
+    // target); a display look keeps the dark look's own picture.
+    uniforms.uEnvIntensity.value = on && !display ? 1 : darkEnvIntensity
+    uniforms.uDisplayOut.value = display ? renderer.toneMappingExposure : 0
   }
   setLight(light)
+  // Light mode from the page (<html data-tema="acik">), behind a flag that is
+  // off by default (theme.js). An explicit Lab light switch wins.
+  // The new look shows at once, also while frames are held (a still or
+  // reduced-motion profile, a paused bubble behind the card).
+  let themeRedraw = false
+  const stopTheme = light ? () => {} : followPageTheme((isLight) => {
+    setLight(isLight, isLight ? LIGHT_LOOKS.kenarRenkli : undefined)
+    if (themeRedraw && !disposed && ready) draw()
+  })
+  themeRedraw = true
   const draw = () => (lightGround ? lightGround.render(scene, camera) : renderer.render(scene, camera))
   // Touch devices get the smaller detail maps (memory); finer octaves are
   // computed live either way, so the picture is the same.
@@ -287,6 +316,7 @@ export function createBubbleExperience({
     controls.dispose()
     spray.dispose()
     environmentTexture?.dispose()
+    stopTheme()
     lightGround?.dispose()
     filmLut.dispose()
     detailBake?.dispose()
@@ -908,6 +938,9 @@ export function createBubbleExperience({
     detailBake?.dispose()
     fullBake?.dispose()
     environmentTexture?.dispose()
+    stopTheme()
+    lightGround?.dispose()
+    lightGround = null
     filmLut.dispose()
     bubbleMaterial.dispose()
     bubbleGeometry.dispose()
