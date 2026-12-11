@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
-import { createLightGround, LIGHT_LOOKS } from './lightGround.js'
-import { followPageTheme } from './theme.js'
+import { createLightGround } from './lightGround.js'
+import { followPageTheme, bubbleForTheme, LIGHT_BUBBLE } from './theme.js'
 import { applyGenomeLook, startFilm, tiltedUp } from './applyGenome.js'
 import { createBody, drift, roomAir, softLimit, squashAt } from './bubbleBody.js'
 import { createBreathMap } from './breathMap.js'
@@ -93,11 +93,9 @@ export function createBubbleExperience({
   // Lu 2026-12-07: the sphere never changes shape (no air squash, no touch
   // dents or ringing). Turning, film flow, ripples and reflections stay.
   shapeStill = false,
-  // Lab only: the bubble with the lights on, on a light ground (lightGround.js).
+  // true: lightbubble 1.0 whatever the page says; otherwise the page's theme
+  // decides (theme.js: darkbubble 1.0 on dark, lightbubble 1.0 on light).
   light = false,
-  // Optional (2026-12-07): ground colour and look for the light pass
-  // ({ ground: [r, g, b], exposure, light, chroma }); default: the Lab's.
-  lightLook = undefined,
 } = {}) {
   const lifecycle = new AbortController()
   const listenerOptions = { signal: lifecycle.signal }
@@ -127,7 +125,6 @@ export function createBubbleExperience({
   scene.add(bubble)
   const spray = createPopSpray(scene)
   const uniforms = bubble.material.uniforms
-  const darkEnvIntensity = uniforms.uEnvIntensity.value
   let lightGround = null
   // The bubble's disk on screen (drawing-buffer pixels, y up) for the
   // display looks' edge: the sphere's perspective silhouette.
@@ -140,33 +137,24 @@ export function createBubbleExperience({
     const angle = Math.asin(Math.min(1, bubble.scale.x / Math.max(distance, 1e-6)))
     out.r = (Math.tan(angle) / Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) * (size.y / 2)
   }
-  // look: a LIGHT_LOOKS entry (display look) or undefined (the Lab's).
-  function setLight(on, look = lightLook) {
-    const same = Boolean(on) === Boolean(lightGround) && (!on || lightGround.look === look || (!lightGround.display && !look?.display))
-    if (same) return
+  // on: lightbubble 1.0, off: darkbubble 1.0 (Lu 2026-12-11: no other look).
+  function setLight(on) {
+    if (Boolean(on) === Boolean(lightGround)) return
     if (lightGround) {
       lightGround.dispose()
       lightGround = null
     }
-    if (on) {
-      lightGround = look?.display
-        ? createLightGround(renderer, { look, disk: diskOnScreen })
-        : createLightGround(renderer, look ? { ground: look.ground, look: { exposure: 1.8, light: -1.3, chroma: 3.6, ...look } } : undefined)
-    }
-    const display = Boolean(lightGround?.display)
-    // The Lab's light pass applies the room's brightness itself (linear
-    // target); a display look keeps the dark look's own picture.
-    uniforms.uEnvIntensity.value = on && !display ? 1 : darkEnvIntensity
-    uniforms.uDisplayOut.value = display ? renderer.toneMappingExposure : 0
+    if (on) lightGround = createLightGround(renderer, { look: LIGHT_BUBBLE.look, disk: diskOnScreen })
+    // lightbubble keeps darkbubble's own picture and repaints it.
+    uniforms.uDisplayOut.value = on ? renderer.toneMappingExposure : 0
   }
   setLight(light)
-  // Light mode from the page (<html data-tema="acik">), behind a flag that is
-  // off by default (theme.js). An explicit Lab light switch wins.
-  // The new look shows at once, also while frames are held (a still or
-  // reduced-motion profile, a paused bubble behind the card).
+  // darkbubble/lightbubble follow the page (<html data-tema="acik">); the new
+  // look shows at once, also while frames are held (a still or reduced-motion
+  // profile, a paused bubble behind the card). light: true stays light.
   let themeRedraw = false
   const stopTheme = light ? () => {} : followPageTheme((isLight) => {
-    setLight(isLight, isLight ? LIGHT_LOOKS.kenarRenkli : undefined)
+    setLight(isLight)
     if (themeRedraw && !disposed && ready) draw()
   })
   themeRedraw = true
@@ -956,8 +944,12 @@ export function createBubbleExperience({
     get ready() {
       return ready
     },
-    // Lab only: lights on (light ground) or off.
+    // lightbubble 1.0 on or off (pages normally just set <html data-tema>).
     setLight,
+    // Which bubble is on screen: DARK_BUBBLE or LIGHT_BUBBLE (theme.js).
+    get bubbleLook() {
+      return bubbleForTheme(Boolean(lightGround))
+    },
     get light() {
       return Boolean(lightGround)
     },
@@ -1106,7 +1098,7 @@ export function createBubbleExperience({
     },
     // Test hooks.
     debug: {
-      // Optional (2026-12-07): the light pass, for ground/look studies.
+      // The lightbubble pass (test hook).
       lightPass: () => lightGround,
       get lastTurn() {
         return lastTurn

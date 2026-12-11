@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { createBubbleExperience } from '../bubble/core/bubbleExperience.js'
+import { bubbleForTheme } from '../bubble/core/theme.js'
 import { ageStage, createGenome, familyWords, newSeed, thicknessAt } from '../bubble/core/genome.js'
 import { createExplorer, rareNames } from './explorer.js'
 import { engineReadiness, flagReport } from './flagReport.js'
@@ -64,6 +65,32 @@ window.addEventListener('landing:spin', (event) => {
   event.preventDefault()
   if ($('account').hidden) document.querySelector('.landing-login').click()
 })
+
+// ---- light mode (görünüm · aydınlık): darkbubble 1.0 / lightbubble 1.0, Lu 2026-12-11 ----
+// The engine follows <html data-tema> itself (theme.js); this only sets it.
+// Kept per device. Past engines are frozen copies without K4: while one is
+// on screen the page stays dark and the switch says so.
+const TEMA_KEY = 'berelax.dev.tema'
+let lightWanted = false
+try { lightWanted = localStorage.getItem(TEMA_KEY) === 'acik' } catch { /* storage unavailable */ }
+function applyTema() {
+  const canLight = engineId === null && typeof bubble?.setLight === 'function'
+  const on = lightWanted && canLight
+  if (on) document.documentElement.dataset.tema = 'acik'
+  else delete document.documentElement.dataset.tema
+  document.querySelector('meta[name="theme-color"]').content = on ? '#f6f6f6' : '#080808'
+  if (canLight) bubble.setLight(on)
+  const sw = $('tema')
+  sw.setAttribute('aria-checked', String(on))
+  sw.disabled = engineId !== null
+  $('tema-note').textContent = engineId !== null ? 'eski motorda yok' : bubbleForTheme(on).name
+}
+$('tema').addEventListener('click', () => {
+  lightWanted = !lightWanted
+  try { if (lightWanted) localStorage.setItem(TEMA_KEY, 'acik'); else localStorage.removeItem(TEMA_KEY) } catch { /* ignore */ }
+  applyTema()
+})
+applyTema()
 
 // ---- windows: open over the same screen, never a new page ----
 function closeWindows() {
@@ -513,9 +540,10 @@ function switchEngine(id) {
       if (id) return switchEngine(null)
     }
     for (const el of document.querySelectorAll('[data-engine], [data-mode="motor"]')) el.classList.toggle('is-current', (el.dataset.engine ?? null) === engineId)
+    applyTema()
     // Which engine is on screen: said once, then the hint fades as on load.
     const shown = pastEngine(engineId)
-    hint.textContent = shown ? `${shown.name} · ${shown.note}` : 'sabit motor'
+    hint.textContent = (shown ? `${shown.name} · ${shown.note}` : 'sabit motor') + (shown && lightWanted ? ' · aydınlık yok' : '')
     hint.classList.remove('is-hidden')
     clearTimeout(engineHintTimer)
     engineHintTimer = setTimeout(() => hint.classList.add('is-hidden'), 4000)
