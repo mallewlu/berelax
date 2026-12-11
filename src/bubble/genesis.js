@@ -1,5 +1,5 @@
 import './bubble.css'
-import { createBubbleExperience } from './core/bubbleExperience.js'
+import { createBubble } from './engine.js'
 import { newSeed } from './core/genome.js'
 import { layoutAround, refitOnChange } from './core/layout.js'
 
@@ -23,7 +23,7 @@ function showError(message) {
   newBubble.hidden = true
 }
 try {
-  bubble = createBubbleExperience({
+  bubble = createBubble({
     canvas,
     layout: layoutAround(ui),
     onFirstTouch() {

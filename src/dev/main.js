@@ -1,6 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { createBubbleExperience } from '../bubble/core/bubbleExperience.js'
-import { bubbleForTheme } from '../bubble/core/theme.js'
+import { createBubble, bubbleForTheme } from '../bubble/engine.js'
 import { ageStage, createGenome, familyWords, newSeed, thicknessAt } from '../bubble/core/genome.js'
 import { createExplorer, rareNames } from './explorer.js'
 import { engineReadiness, flagReport } from './flagReport.js'
@@ -34,7 +33,7 @@ function enterDev() {
   root.classList.add('dev-in')
   document.title = 'be relax · dev'
   if (bubble || engineId) return
-  try { bubble = createBubbleExperience({ canvas: $('bubble'), detailMode: 'flow-full' }) }
+  try { bubble = createBubble({ canvas: $('bubble'), detailMode: 'flow-full' }); applyTema() }
   catch (error) { hint.textContent = 'baloncuk bu cihazda açılamadı.'; console.error(error) }
   hint.classList.remove('is-hidden')
   clearTimeout(hintTimer)
@@ -44,6 +43,7 @@ function leaveDev() {
   const root = document.documentElement
   if (root.classList.contains('dev-in') && doorMode) root.dataset.mode = doorMode
   root.classList.remove('dev-in')
+  delete root.dataset.tema
   document.title = 'Be Relax'
   stopWorker()
   mode = 'motor'
@@ -532,7 +532,7 @@ function switchEngine(id) {
     const canvas = old.cloneNode(false)
     old.replaceWith(canvas)
     try {
-      bubble = id ? await createPastEngine(id, { canvas, seed }) : createBubbleExperience({ canvas, seed })
+      bubble = id ? await createPastEngine(id, { canvas, seed }) : createBubble({ canvas, seed })
       engineId = id
     } catch (error) {
       hint.textContent = 'bu motor açılamadı.'

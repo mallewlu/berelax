@@ -120,3 +120,4 @@ html[data-mode="light"] #account { box-shadow: 0 18px 70px rgba(8, 8, 8, .12) }
 :root[data-tema="acik"] textarea, :root[data-tema="acik"] input { color: var(--ink); border-color: var(--line) }
 :root[data-tema="acik"] button:focus-visible, :root[data-tema="acik"] input:focus-visible,
 :root[data-tema="acik"] textarea:focus-visible, :root[data-tema="acik"] .group summary:focus-visible { outline-color: var(--ink) }
+:root[data-tema="acik"] #account { --ink: #27231e; --ink-2: rgba(39,35,30,.65); --surface: #fff; --field: #fff; --field-line: rgba(8,8,8,.08); --line: rgba(8,8,8,.08) }
