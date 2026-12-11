@@ -1,16 +1,26 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-mode="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#080808">
 <meta name="robots" content="noindex">
-<title>be relax · dev</title>
+<title>Be Relax</title>
 <link rel="stylesheet" href="/src/dev/dev.css">
+<!--landing:style-->
+<script>
+  // A saved dev session: keep the front door off until it is checked, so a
+  // signed-in developer does not see it flash (main.js settles it).
+  try { if (localStorage.getItem('berelax-dev-auth')) document.documentElement.classList.add('dev-pending') } catch { /* storage unavailable */ }
+</script>
 </head>
 <body>
-<canvas id="bubble" aria-label="etkileşimli baloncuk"></canvas>
-<header>
+<!-- Signed out, /dev is berelax.space itself plus one small "giriş". -->
+<!--landing:body-->
+<button class="landing-login" data-open="account" aria-controls="account" aria-expanded="false">giriş</button>
+
+<canvas id="bubble" class="dev-only" aria-label="etkileşimli baloncuk"></canvas>
+<header class="dev-only">
   <span class="brand">be relax · dev</span>
   <nav class="buttons" aria-label="geliştirme alanı">
     <button data-open="works" aria-controls="works" aria-expanded="false">çalışmalar</button>
@@ -19,9 +29,9 @@
     <button data-open="account" aria-controls="account" aria-expanded="false" id="account-button">giriş</button>
   </nav>
 </header>
-<p class="hint" id="hint">dokun · yakınlaş · keşfet</p>
+<p class="hint dev-only" id="hint">dokun · yakınlaş · keşfet</p>
 
-<div id="choices" class="choices" hidden>
+<div id="choices" class="choices dev-only" hidden>
   <p class="status"><span id="queue-status" aria-live="polite"></span> <button id="status-action" class="link" hidden></button></p>
   <nav aria-label="baloncuk akışı">
     <button id="back">geri</button>
@@ -29,17 +39,17 @@
     <button id="next">sonraki</button>
   </nav>
 </div>
-<div class="swipe-edge left" data-edge hidden></div>
-<div class="swipe-edge right" data-edge hidden></div>
+<div class="swipe-edge left dev-only" data-edge hidden></div>
+<div class="swipe-edge right dev-only" data-edge hidden></div>
 
-<section class="window reason" id="reason" role="dialog" aria-label="işaretle" hidden>
+<section class="window reason dev-only" id="reason" role="dialog" aria-label="işaretle" hidden>
   <div class="head"><h2>ne yanlış görünüyor?</h2><button class="close" aria-label="vazgeç">×</button></div>
   <label for="reason-text" class="sr">neden</label>
   <textarea id="reason-text" maxlength="1000" placeholder="isteğe bağlı · örn. kenarda şerit var, renk kırık görünüyor"></textarea>
   <div class="row"><button id="reason-cancel">vazgeç</button><button id="reason-save">işaretle</button></div>
 </section>
 
-<section class="window" id="works" role="region" aria-label="çalışmalar" hidden>
+<section class="window dev-only" id="works" role="region" aria-label="çalışmalar" hidden>
   <div class="head"><h2>çalışmalar</h2><button class="close" aria-label="çalışmaları kapat">×</button></div>
   <p class="subline" id="works-lock">çalışmaları açmak için giriş yap.</p>
   <details class="group" data-group="baloncuk" open>
@@ -53,7 +63,7 @@
   </details>
 </section>
 
-<section class="window" id="info" role="region" aria-label="bilgi" hidden>
+<section class="window dev-only" id="info" role="region" aria-label="bilgi" hidden>
   <div class="head"><h2>bu baloncuk</h2><button class="close" aria-label="bilgiyi kapat">×</button></div>
   <h3 class="sub">neden bu</h3><ul class="facts" id="info-why"></ul>
   <h3 class="sub">özellikler</h3><ul class="facts" id="info-tech"></ul>
@@ -61,7 +71,7 @@
   <h3 class="sub">işaretler</h3><ul class="facts" id="info-marks"></ul>
 </section>
 
-<section class="window" id="feedback" role="region" aria-label="notlar" hidden>
+<section class="window dev-only" id="feedback" role="region" aria-label="notlar" hidden>
   <div class="head"><h2>notlar</h2><button class="close" aria-label="notları kapat">×</button></div>
   <p class="dim" id="note-where"></p>
   <label for="note" class="sr">not</label>

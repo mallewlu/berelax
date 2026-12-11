@@ -73,3 +73,33 @@ textarea { resize: vertical; min-height: 110px }
   .window { top: auto; bottom: max(18px, env(safe-area-inset-bottom)); right: 14px; width: calc(100vw - 28px); max-height: 70dvh }
   .window.reason { left: 14px; transform: none; bottom: max(96px, env(safe-area-inset-bottom)) }
 }
+
+/* Signed out, /dev is the berelax.space front door (src/landing/) plus one
+   small "giriş" mirroring the mode dot; signed in, only the dev screen. */
+html:not(.dev-in) .dev-only { display: none !important }
+html.dev-in .landing, html.dev-in .landing-login,
+html.dev-pending .landing, html.dev-pending .landing-login { display: none !important }
+html.dev-in body { cursor: auto; background: #080808 }
+.landing-login { position: fixed; z-index: 200; min-height: 44px; display: flex; align-items: center;
+  top: calc(2.5rem + 7px + env(safe-area-inset-top, 0px)); left: calc(3rem + env(safe-area-inset-left, 0px));
+  transform: translateY(-50%); font-size: 13px; letter-spacing: .02em; opacity: .6;
+  transition: color .7s ease, opacity .25s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation }
+.landing-login:hover, .landing-login[aria-expanded="true"] { opacity: 1 }
+@media (pointer: fine) { html:not(.dev-in) .landing-login { cursor: none } }
+@media (max-width: 480px) {
+  .landing-login { top: calc(1.4rem + 8px + env(safe-area-inset-top, 0px)); left: calc(1.4rem + env(safe-area-inset-left, 0px)) }
+}
+
+/* Sign-in / account window in the locked palette (DECISIONS 2026-12-07):
+   dark ink #e7e4df, light ground #f6f6f6, surface #fff, ink #27231e,
+   secondary ink 65 %, light lines #080808 8 %. It follows the page's mode. */
+#account, .landing-login { --ink: #e7e4df; --ink-2: rgba(231, 228, 223, .65); --surface: rgba(27, 27, 27, .96);
+  --line: #494744; --field-line: #615c55; --field: transparent }
+html[data-mode="light"] #account, html[data-mode="light"] .landing-login { --ink: #27231e; --ink-2: rgba(39, 35, 30, .65);
+  --surface: #ffffff; --line: rgba(8, 8, 8, .08); --field-line: rgba(8, 8, 8, .08); --field: #f6f6f6 }
+#account { background: var(--surface); border-color: var(--line); color: var(--ink); transition: background .7s ease, color .7s ease, border-color .7s ease }
+html[data-mode="light"] #account { box-shadow: 0 18px 70px rgba(8, 8, 8, .12) }
+#account label, #account .dim, #account .msg, #account .link { color: var(--ink-2) }
+#account input { color: var(--ink); background: var(--field); border-color: var(--field-line) }
+#account :focus-visible { outline-color: var(--ink) }
+.landing-login { color: var(--ink) }

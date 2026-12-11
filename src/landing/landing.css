@@ -1,0 +1,117 @@
+/* Scoped to the landing so /dev's own windows keep their spacing. */
+html,body{margin:0;padding:0;}
+.landing,.landing *,.landing *::before,.landing *::after{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  /* Locked palette (DECISIONS 2026-12-07): dark ink #e7e4df on #080808;
+     light ground #f6f6f6, ink #27231e, logo and icons #080808. */
+  --bg-dark:#080808;
+  --bg-light:#f6f6f6;
+  --fg-dark:#e7e4df;
+  --fg-light:#27231e;
+  --logo-dark:#e7e4df;
+  --logo-light:#080808;
+  --t:.7s ease;
+}
+
+html,body{width:100%;height:100%;overflow:hidden;}
+.landing{width:100%;height:100%;}
+body{background:var(--bg-dark);transition:background var(--t);}
+html[data-mode="light"] body{background:var(--bg-light);}
+
+@media (pointer:fine){
+  body{cursor:none;}
+  .cursor{
+    width:5px;height:5px;border-radius:50%;
+    position:fixed;pointer-events:none;z-index:9999;
+    transform:translate(-50%,-50%);
+    background:var(--fg-dark);
+    transition:background var(--t);
+  }
+  html[data-mode="light"] .cursor{background:var(--fg-light);}
+}
+@media (pointer:coarse){.cursor{display:none;}}
+
+.toggle{
+  position:fixed;min-height:0;
+  top:calc(2.5rem + env(safe-area-inset-top,0px));
+  right:calc(3rem + env(safe-area-inset-right,0px));
+  width:14px;height:14px;border-radius:50%;
+  z-index:200;border:none;outline:none;padding:0;
+  background:var(--fg-dark);
+  transition:background var(--t),transform .25s ease;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+}
+.toggle::after{content:'';position:absolute;inset:-20px;border-radius:50%;}
+@media (pointer:fine){body .toggle{cursor:none;}.toggle:hover{transform:scale(1.5);}}
+html[data-mode="light"] .toggle{background:var(--fg-light);}
+@media (max-width:480px){
+  .toggle{
+    top:calc(1.4rem + env(safe-area-inset-top,0px));
+    right:calc(1.4rem + env(safe-area-inset-right,0px));
+    width:16px;height:16px;
+  }
+}
+
+.hero{
+  width:100%;height:100%;
+  display:flex;align-items:center;justify-content:center;
+  perspective:700px;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+}
+
+#TILT,.logo-scene{width:min(520px,75vmin);height:min(520px,75vmin);}
+#TILT{transform-style:preserve-3d;will-change:transform;}
+.logo-scene{opacity:0;animation:rise 2s cubic-bezier(.16,1,.3,1) .4s forwards;}
+.logo-scene svg{width:100%;height:100%;display:block;}
+.logo-inner{width:100%;height:100%;}
+/* Logoyu tutup bir tam tur çevirince /dev açılır. */
+.logo-scene{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+.logo-inner.back{transition:transform .6s cubic-bezier(.16,1,.3,1);}
+
+/* Logo shapes untouched; only their ink follows the palette. */
+.logo-light svg path{fill:var(--logo-dark);}
+.logo-dark svg path{fill:var(--logo-light);}
+.logo-light{display:block;}
+.logo-dark{display:none;}
+html[data-mode="light"] .logo-light{display:none;}
+html[data-mode="light"] .logo-dark{display:block;}
+
+@keyframes rise{
+  from{opacity:0;transform:scale(.93) translateY(18px)}
+  to{opacity:1;transform:scale(1) translateY(0)}
+}
+
+#heart,#heart2{
+  transform-origin:center;transform-box:fill-box;
+  animation:heartbeat 4s ease-in-out 2.5s infinite;
+}
+@keyframes heartbeat{
+  0%,100%{transform:scale(1);}
+  14%{transform:scale(1.032);}
+  28%{transform:scale(0.992);}
+  42%{transform:scale(1.018);}
+  70%{transform:scale(1);}
+}
+
+/* Kalbe dokununca: tek vuruş, ekran koyulaşır, baloncuğa geçilir. */
+#heart,#heart2{cursor:pointer;-webkit-tap-highlight-color:transparent;}
+@media (pointer:fine){#heart,#heart2{cursor:none;}}
+.fade{
+  position:fixed;inset:0;z-index:9998;pointer-events:none;
+  background:#080808;opacity:0;transition:opacity .7s ease;
+}
+html.leaving .fade{opacity:1;pointer-events:auto;}
+html.leaving #heart,html.leaving #heart2{animation:beat .5s ease-out forwards;}
+@keyframes beat{
+  0%{transform:scale(1);}
+  35%{transform:scale(1.032);}
+  100%{transform:scale(1);}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .logo-scene{animation:none;opacity:1;}
+  #heart,#heart2,html.leaving #heart,html.leaving #heart2{animation:none;}
+  .fade{transition-duration:.2s;}
+}

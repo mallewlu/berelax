@@ -1,49 +1,12 @@
 {
   "redirects": [
-    {
-      "source": "/meetbubble",
-      "destination": "/meetbubble/",
-      "permanent": false
-    },
-    {
-      "source": "/bubble-arge",
-      "destination": "/meetbubble/",
-      "permanent": false
-    },
-    {
-      "source": "/bubble-arge/",
-      "destination": "/meetbubble/",
-      "permanent": false
-    },
-    {
-      "source": "/bubble-karsilastir",
-      "destination": "/bubble-karsilastir/",
-      "permanent": false
-    },
-    {
-      "source": "/bubble-galeri",
-      "destination": "/bubble-galeri/",
-      "permanent": false
-    },
-    {
-      "source": "/bubblefeed",
-      "destination": "/bubblefeed/",
-      "permanent": false
-    },
-    {
-      "source": "/bubble-kimlik",
-      "destination": "/bubble-kimlik/",
-      "permanent": false
-    },
-    {
-      "source": "/bubble-lab",
-      "destination": "/bubble-lab/",
-      "permanent": false
-    },
-    {
-      "source": "/dev",
-      "destination": "/dev/",
-      "permanent": false
-    }
+    { "source": "/bubble-lab/:path*", "destination": "/", "permanent": false },
+    { "source": "/bubblefeed/:path*", "destination": "/", "permanent": false },
+    { "source": "/meetbubble/:path*", "destination": "/", "permanent": false },
+    { "source": "/bubble-arge/:path*", "destination": "/", "permanent": false },
+    { "source": "/bubble-galeri/:path*", "destination": "/", "permanent": false },
+    { "source": "/bubble-karsilastir/:path*", "destination": "/", "permanent": false },
+    { "source": "/bubble-kimlik/:path*", "destination": "/", "permanent": false },
+    { "source": "/dev", "destination": "/dev/", "permanent": false }
   ]
 }

@@ -22,9 +22,48 @@ let member = null // { username } once signed in as a developer
 let mode = 'motor'
 let engineId = null // null: the fixed engine; else a past engine (engines.js)
 
-try { bubble = createBubbleExperience({ canvas: $('bubble'), detailMode: 'flow-full' }) }
-catch (error) { hint.textContent = 'baloncuk bu cihazda açılamadı.'; console.error(error) }
-const hintTimer = setTimeout(() => hint.classList.add('is-hidden'), 5000)
+// Signed out, /dev shows the berelax.space front door (src/landing/); the
+// bubble and its WebGL renderer start only for a signed-in developer.
+let hintTimer = 0
+// The dev screen is dark; the front door's mode comes back on sign-out.
+let doorMode = null
+function enterDev() {
+  const root = document.documentElement
+  if (!root.classList.contains('dev-in')) { doorMode = root.dataset.mode; root.dataset.mode = 'dark' }
+  root.classList.add('dev-in')
+  document.title = 'be relax · dev'
+  if (bubble || engineId) return
+  try { bubble = createBubbleExperience({ canvas: $('bubble'), detailMode: 'flow-full' }) }
+  catch (error) { hint.textContent = 'baloncuk bu cihazda açılamadı.'; console.error(error) }
+  hint.classList.remove('is-hidden')
+  clearTimeout(hintTimer)
+  hintTimer = setTimeout(() => hint.classList.add('is-hidden'), 5000)
+}
+function leaveDev() {
+  const root = document.documentElement
+  if (root.classList.contains('dev-in') && doorMode) root.dataset.mode = doorMode
+  root.classList.remove('dev-in')
+  document.title = 'Be Relax'
+  stopWorker()
+  mode = 'motor'
+  engineId = null
+  $('choices').hidden = true
+  for (const edge of document.querySelectorAll('[data-edge]')) edge.hidden = true
+  hint.hidden = false
+  for (const panel of windows) if (panel.classList.contains('dev-only')) panel.hidden = true
+  if (bubble) {
+    bubble.dispose()
+    bubble = null
+    const old = $('bubble')
+    old.replaceWith(old.cloneNode(false))
+  }
+}
+// The logo turned a full circle here: already on /dev, so open the sign-in.
+window.addEventListener('landing:spin', (event) => {
+  if (member) return
+  event.preventDefault()
+  if ($('account').hidden) document.querySelector('.landing-login').click()
+})
 
 // ---- windows: open over the same screen, never a new page ----
 function closeWindows() {
@@ -111,9 +150,15 @@ async function refreshMember(session) {
   if (session && !inside) $('auth-msg').textContent = 'bu hesap geliştirici değil.'
   $('works-lock').hidden = inside
   for (const el of document.querySelectorAll('[data-mode], [data-engine], #note, #note-save')) el.disabled = !inside
-  if (inside) await loadQueue()
-  else if (mode !== 'motor') setMode('motor')
-  else stopWorker()
+  document.documentElement.classList.remove('dev-pending')
+  if (inside) {
+    const opening = !document.documentElement.classList.contains('dev-in')
+    enterDev()
+    // Signed in from the front door: the account window gives way to the dev screen.
+    if (opening && !$('account').hidden) closeWindows()
+    await loadQueue()
+  }
+  else leaveDev()
 }
 supabase.auth.onAuthStateChange((_event, session) => { setTimeout(() => refreshMember(session), 0) })
 
