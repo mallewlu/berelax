@@ -176,7 +176,7 @@ async function refreshMember(session) {
   else setSignup(signingUp)
   if (session && !inside) $('auth-msg').textContent = 'bu hesap geliştirici değil.'
   $('works-lock').hidden = inside
-  for (const el of document.querySelectorAll('[data-mode], [data-engine], #note, #note-save')) el.disabled = !inside
+  for (const el of document.querySelectorAll('button[data-mode], [data-engine], #note, #note-save')) el.disabled = !inside
   document.documentElement.classList.remove('dev-pending')
   if (inside) {
     const opening = !document.documentElement.classList.contains('dev-in')
@@ -565,7 +565,7 @@ function setMode(next) {
   if (selection) { startWorker(); showQueue() }
   else { stopWorker(); bubble?.birth(newSeed()); bornAt = performance.now(); bakeMs = null; current = null }
 }
-for (const button of document.querySelectorAll('[data-mode]')) button.addEventListener('click', () => {
+for (const button of document.querySelectorAll('button[data-mode]')) button.addEventListener('click', () => {
   if (!member) return
   setMode(button.dataset.mode)
   closeWindows(); lastButton?.focus()
