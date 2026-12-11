@@ -36,6 +36,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 1px
 .close { font-size: 20px; min-width: 44px }
 .item { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 55px; border-top: 1px solid #474440 }
 .feature { width: 100%; text-align: left }
+/* The engine on screen (motorlar). */
+.item.is-current > span:first-child { text-decoration: underline 1px; text-underline-offset: 4px }
 /* Expandable groups: one row per category; only working items are listed. */
 .group { border-top: 1px solid #474440 }
 .group summary { list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 48px; cursor: pointer; font-size: 13px; font-weight: 500; color: #c0bbb4 }

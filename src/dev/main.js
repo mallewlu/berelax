@@ -3,6 +3,7 @@ import { createBubbleExperience } from '../bubble/core/bubbleExperience.js'
 import { ageStage, createGenome, familyWords, newSeed, thicknessAt } from '../bubble/core/genome.js'
 import { createExplorer, rareNames } from './explorer.js'
 import { engineReadiness, flagReport } from './flagReport.js'
+import { PAST_ENGINES, createPastEngine, pastEngine } from './engines.js'
 
 // Public project URL and publishable key (the same ones api/olcum.js ships);
 // every developer table is closed by RLS to anyone who is not a dev member.
@@ -19,6 +20,7 @@ let bubble = null
 let lastButton = null
 let member = null // { username } once signed in as a developer
 let mode = 'motor'
+let engineId = null // null: the fixed engine; else a past engine (engines.js)
 
 try { bubble = createBubbleExperience({ canvas: $('bubble'), detailMode: 'flow-full' }) }
 catch (error) { hint.textContent = 'baloncuk bu cihazda açılamadı.'; console.error(error) }
@@ -38,7 +40,7 @@ for (const button of buttons) button.addEventListener('click', () => {
   button.setAttribute('aria-expanded', 'true')
   lastButton = button
   if (panel.id === 'info') renderInfo()
-  if (panel.id === 'feedback') { $('note-where').textContent = `${mode === 'selection' ? 'baloncuk akışı' : 'güncel motor'} için not`; loadNotes() }
+  if (panel.id === 'feedback') { $('note-where').textContent = `${mode === 'selection' ? 'baloncuk akışı' : engineId ? `${pastEngine(engineId).name} motoru` : 'sabit motor'} için not`; loadNotes() }
   panel.querySelector('.close').focus()
 })
 for (const panel of windows) panel.querySelector('.close').addEventListener('click', () => { closeWindows(); lastButton?.focus() })
@@ -108,7 +110,7 @@ async function refreshMember(session) {
   else setSignup(signingUp)
   if (session && !inside) $('auth-msg').textContent = 'bu hesap geliştirici değil.'
   $('works-lock').hidden = inside
-  for (const el of document.querySelectorAll('[data-mode], #note, #note-save')) el.disabled = !inside
+  for (const el of document.querySelectorAll('[data-mode], [data-engine], #note, #note-save')) el.disabled = !inside
   if (inside) await loadQueue()
   else if (mode !== 'motor') setMode('motor')
   else stopWorker()
@@ -426,7 +428,62 @@ function renderInfo() {
 }
 setInterval(() => { if (!$('info').hidden) renderInfo() }, 1000)
 
+// ---- engines: the fixed one, or a past one on the same seed, full screen ----
+for (const engine of PAST_ENGINES) {
+  const button = document.createElement('button')
+  button.className = 'item feature'
+  button.dataset.engine = engine.id
+  button.disabled = true
+  const name = document.createElement('span')
+  name.textContent = engine.name
+  const note = document.createElement('span')
+  note.textContent = engine.note
+  button.append(name, note)
+  button.addEventListener('click', () => {
+    if (!member) return
+    closeWindows(); lastButton?.focus()
+    switchEngine(engine.id)
+  })
+  $('past-engines').append(button)
+}
+let engineSwap = Promise.resolve()
+let engineHintTimer = 0
+function switchEngine(id) {
+  engineSwap = engineSwap.then(async () => {
+    if (id === engineId && bubble) return
+    if (id) { mode = 'motor'; $('choices').hidden = true; for (const edge of document.querySelectorAll('[data-edge]')) edge.hidden = true; hint.hidden = false; stopWorker() }
+    const seed = bubble?.genome?.seed ?? newSeed()
+    // A fresh canvas: each engine makes its own WebGL renderer.
+    bubble?.dispose()
+    bubble = null
+    const old = $('bubble')
+    const canvas = old.cloneNode(false)
+    old.replaceWith(canvas)
+    try {
+      bubble = id ? await createPastEngine(id, { canvas, seed }) : createBubbleExperience({ canvas, seed })
+      engineId = id
+    } catch (error) {
+      hint.textContent = 'bu motor açılamadı.'
+      console.error(error)
+      if (id) return switchEngine(null)
+    }
+    for (const el of document.querySelectorAll('[data-engine], [data-mode="motor"]')) el.classList.toggle('is-current', (el.dataset.engine ?? null) === engineId)
+    // Which engine is on screen: said once, then the hint fades as on load.
+    const shown = pastEngine(engineId)
+    hint.textContent = shown ? `${shown.name} · ${shown.note}` : 'sabit motor'
+    hint.classList.remove('is-hidden')
+    clearTimeout(engineHintTimer)
+    engineHintTimer = setTimeout(() => hint.classList.add('is-hidden'), 4000)
+    bornAt = performance.now(); bakeMs = null; current = null
+  })
+  return engineSwap
+}
+
+// Local check without signing in (vite dev only, not in the build).
+if (import.meta.env.DEV) { window.__devEngine = switchEngine; window.__devBubble = () => bubble }
+
 function setMode(next) {
+  if (engineId) { switchEngine(null).then(() => setMode(next)); return }
   mode = next
   const selection = mode === 'selection'
   $('choices').hidden = !selection
@@ -445,4 +502,4 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopWorker()
   else if (mode === 'selection' && queue && member) startWorker()
 })
-window.addEventListener('pagehide', () => { clearTimeout(hintTimer); stopWorker(); bubble?.dispose() }, { once: true })
+window.addEventListener('pagehide', () => { clearTimeout(hintTimer); clearTimeout(engineHintTimer); stopWorker(); bubble?.dispose() }, { once: true })

@@ -80,8 +80,10 @@ export function createBubbleExperience({
   // Comparison page (bubble-compare.html): 'live' (as is), 'off' (no fine
   // detail: flow and colours only), 'baked' (all detail drawn at birth) or
   // 'lean' (the new engine: 'baked' plus cheaper shading and mesh) or 'flow'
-  // ('lean' with the fine detail travelling with the film).
-  detailMode = 'live',
+  // ('lean' with the fine detail travelling with the film), or 'flow-full'
+  // (the fine detail travelling with the film, full shading).
+  // Lu 2026-12-10: 'flow-full' is the fixed engine, the default everywhere.
+  detailMode = 'flow-full',
   // true: no animation loop of its own; the page calls step(now) each frame,
   // so several bubbles advance on one clock.
   driven = false,
